@@ -12,7 +12,7 @@ HOST_CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -Werror -O1 -g \
                -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 HOST_BUILD  := build/host
 
-TESTS := test_trigger
+TESTS := test_trigger test_policy
 
 .PHONY: test clean
 
@@ -20,6 +20,9 @@ test: $(TESTS:%=$(HOST_BUILD)/%)
 	@for t in $^; do echo "== $$t"; $$t || exit 1; done
 
 $(HOST_BUILD)/test_trigger: tests/test_trigger.c src/detectd/trigger.c src/detectd/trigger.h tests/check.h | $(HOST_BUILD)
+	$(HOST_CC) $(HOST_CFLAGS) -Isrc -Itests -o $@ $(filter %.c,$^) -lm
+
+$(HOST_BUILD)/test_policy: tests/test_policy.c src/actiond/policy.c src/actiond/policy.h src/actiond/policy_config.h tests/check.h | $(HOST_BUILD)
 	$(HOST_CC) $(HOST_CFLAGS) -Isrc -Itests -o $@ $(filter %.c,$^) -lm
 
 $(HOST_BUILD):

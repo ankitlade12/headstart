@@ -294,9 +294,9 @@ The event log has one line per occurrence. The values below are illustrative, no
 ```text
 t=0.000   sensord  REPLAY    recording=2018-02-16-pinotepa-m7.2/006
 t=8.420   detectd  TRIGGER
-t=8.920   detectd  FORECAST  window=0.5 median_g=0.051 sigma=0.67 p=0.34
+t=8.920   detectd  FORECAST  window=0.5 median_g=0.045 sigma=0.67
 t=8.921   actiond  FIRE      action=alarm cause=forecast p=0.34
-t=10.420  detectd  FORECAST  window=2 median_g=0.094 sigma=0.49 p=0.58
+t=10.420  detectd  FORECAST  window=2 median_g=0.107 sigma=0.49
 t=10.421  actiond  FIRE      action=elevator cause=forecast p=0.58
 t=20.810  detectd  STRONG    measured_g=0.085
 t=20.811  actiond  FIRE      action=exits cause=override measured_g=0.085
