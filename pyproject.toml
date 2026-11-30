@@ -1,0 +1,22 @@
+[project]
+name = "headstart-model"
+version = "0.1.0"
+description = "Data pipeline, training, evaluation and C export for Headstart's detector and shaking forecast"
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy",
+    "scipy",
+    "scikit-learn",
+    "torch",
+    "obspy",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["model/tests"]

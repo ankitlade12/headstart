@@ -1,0 +1,568 @@
+# Headstart: Product Spec
+
+Nov 29, 2026, revised Nov 30, 2026
+
+> Converted to Markdown from the original PDF (`Headstart-Product-Spec.pdf`, Nov 29, 2026), then revised on Nov 30, 2026 after a design review. The decisions behind the revision are recorded in [docs/adr/](adr/), and the domain terms are defined in [GLOSSARY.md](../GLOSSARY.md). This file is the working copy of the spec: later edits land here and show in its history.
+
+## Summary
+
+Headstart is an earthquake early warning controller for a single building, running on QNX 8.0. It detects the first, weaker wave of an earthquake on a local sensor and uses the seconds before strong shaking to sound the alarm, recall the elevator, unlock the exits and close the gas valve.
+
+The demo shows it: a real recorded earthquake replays through a simulated sensor in QEMU, each action fires at its own probability threshold, and a counter shows the seconds gained. A synthetic passing-truck signal, labelled synthetic, replays next and nothing fires.
+
+| Item | Value |
+|---|---|
+| Hackathon | QNX Global Hackathon on Devpost |
+| Category | Robotics & Medical |
+| Target | QNX 8.0 on QEMU x86_64; binaries also cross-compiled for aarch64le |
+| Build window | Monday Nov 30 to Friday Dec 4, 2026 |
+| Submission deadline | Dec 15, 2026, 2:00 pm EST |
+| License | Apache 2.0 for the code; recordings in `data/` are CC BY-SA 4.0 |
+| Status | Research demo, not a certified warning system |
+
+## Problem and users
+
+An earthquake sends a fast, weaker P wave ahead of the slower S wave that does the damage. A building that detects the P wave has a few seconds to act. That is too little time for people to recall elevators, unlock exits and shut gas valves by hand, so those actions have to be automatic.
+
+Commercial systems already automate some of them: certified seismic gas valves, elevator seismic switches, and ShakeAlert partner products that stop elevators and close valves. They act on fixed shaking levels or on a network alert, and none publishes a rule for how sure it must be before each action. Headstart is an open, single-sensor design on QNX in which each action has its own probability threshold, set by the cost of a false alarm. It replays real recordings from [OpenEEW](https://github.com/openeew/openeew), an open earthquake early warning project. No QNX entry for this turned up in a search of public hackathon repos on Nov 29, 2026.
+
+| User | What they get |
+|---|---|
+| People in the building (students, patients, residents) | The alarm sounds, the elevator stops at a floor with doors open, exits unlock |
+| Building owner or facility manager | Gas closes early when strong shaking is likely, and rarely on weak shaking |
+| Integrators and QNX developers | An open example of protective automation on QNX 8.0 |
+
+## Goals and non goals
+
+Goals, in priority order:
+
+1. Detect the P wave on a single sensor stream, and never trigger on the quiet noise or disturbance recordings.
+2. Forecast peak shaking at the site with a spread, updated as each feature window completes.
+3. Fire four actions (alarm, elevator recall, exit unlock, gas shutoff), each at its own probability threshold.
+4. Keep working when any one process except the supervisor crashes.
+5. Run on QNX 8.0 in QEMU, with build steps a judge can repeat.
+6. Ship the dashboard, codelab, video and README by Friday Dec 4.
+
+Non goals:
+
+- Predicting an earthquake before it starts. Headstart reacts to one that has begun.
+- Real sensor drivers or real actuators. The sensor is a replayed recording, and an action fires by setting its latch and writing an event line.
+- A network of stations, or estimates of location and magnitude.
+- Phone alerts or public warning messages.
+- A reset policy for a live building. A reset command re-arms Headstart between replays ([ADR-0004](adr/0004-reset-by-command.md)).
+- Any safety certification. This is a research demo.
+
+## Hackathon fit
+
+Headstart enters the Robotics & Medical category, defined as real time applications where timing, safety or reliability is critical. Rules are from the [hackathon page](https://qnx.devpost.com/) and the [official rules](https://qnx.devpost.com/rules).
+
+| Rule | How Headstart meets it |
+|---|---|
+| Runs on or targets QNX 8.0, QEMU allowed | All target processes are built with qcc and run on QNX 8.0 in QEMU |
+| New project, created Nov 2 to Dec 15, 2026 | New repo, first commit Nov 30 |
+| Public repo on GitHub, GitLab or Bitbucket | Public GitHub repo named headstart |
+| Open source license file visible in the repo About section | Apache 2.0 LICENSE file at the repo root |
+| Repo must show real QNX use, not just name it | QNX specific code, build files, image config and recorded target output |
+| Build and run instructions with QNX version, target and toolchain | README section with exact commands for x86_64, and the aarch64le cross-compile |
+| Text description that points to the QNX evidence | Evidence table in the README, mirrored from this spec |
+| Demo video under three minutes, public on YouTube, running on the target | Screen recording of the QEMU run and the dashboard |
+| No third party trademarks or copyrighted music in the video | Own dashboard and terminal only, no logos, no music |
+| All materials in English | Yes |
+| Codelab URL for the tutorial bonus | Codelab in docs/codelab, published with the repo |
+
+Judging uses four equally weighted criteria:
+
+| Criterion | Our answer |
+|---|---|
+| Technological Implementation | Five processes, four of them restarted by the fifth, using message passing on fixed-priority channels, shared memory, timer pulses and a resource manager, each shown in recorded target output |
+| Design | An end-to-end demo: replay, detection, forecast, actions, dashboard, recovery |
+| Potential Impact | Protective automation for buildings, a real-time control task |
+| Innovation & AI Creativity | A learned forecast of peak shaking drives a separate probability threshold for each action, set by the cost of a false alarm |
+
+Prizes. A project can win one Overall prize, one Bonus prize and Community Choice.
+
+| Prize | Amount |
+|---|---|
+| Grand Prize | $10,000 |
+| Best of category | $4,000 |
+| Category runner up | $2,000 |
+| Best Codelab/Tutorial | $3,500 |
+| Best Use of QNX specific Technologies | $3,500 |
+| Honorable Mention | $1,000 |
+| Community Choice | Blog and social feature, swag |
+
+Key dates, Eastern Time: submissions close Dec 15, 2026 at 2:00 pm. Judging and community voting run Jan 15 to Jan 29, 2027. Winners are announced around Feb 4, 2027.
+
+One team member acts as the Representative who submits and receives any prize.
+
+## How it works
+
+One event runs through seven steps, from the first sample to the reset:
+
+1. **Sense.** sensord replays a recording at the pace it was recorded, on a sample grid rebuilt from the sensor's own clock ([ADR-0008](adr/0008-replay-on-device-clock-grid.md)).
+2. **Detect.** detectd triggers on the P wave and tracks measured shaking on every sample.
+3. **Forecast.** When each feature window (0.5, 1, 2 and 3 s after the trigger) completes, detectd forecasts peak shaking at the site, as a median with a spread that narrows as evidence builds.
+4. **Decide.** actiond turns the forecast into the strong-shaking probability and compares it with each action's probability threshold. Measured shaking that reaches an action's measured trip level fires that action directly.
+5. **Act.** Forecast-driven actions fire in order of cost: alarm, elevator recall, exit unlock, gas shutoff. The measured-shaking override can fire several at once. Each action latches once fired.
+6. **Report.** Every action is written to the event log with its time since the trigger. When strong shaking arrives, the seconds gained by each action are fixed.
+7. **Reset.** A reset command clears every latch and re-arms the trigger. `run_demo` sends it before each replay.
+
+Timing targets, to be measured and reported as measured:
+
+| Step | Target |
+|---|---|
+| A completed feature window, or a sample above a measured trip level, to the action's event line | Under 100 ms |
+| Process crash to recovery | Under 1 s |
+
+The first forecast exists 0.5 s after the trigger, so no action fires on the forecast before then; the measured-shaking override can fire at any sample. QEMU timer jitter is small next to these targets (a community measurement under emulation gives a p99 of about 2.6 ms), but the README must still say the numbers come from an emulator.
+
+## System architecture
+
+Five processes run on QNX 8.0, plus an optional sixth. Samples flow through the trusted path (sensord, detectd and actiond), which decides and acts without ever waiting on statusd, the dashboard or the advisor.
+
+```mermaid
+flowchart LR
+  subgraph trusted [Trusted path]
+    sensord -->|samples| detectd
+    detectd -->|trigger, forecast, measured shaking| actiond
+  end
+  actiond -->|latches, written before firing| latchstore[(latch store in shared memory)]
+  latchstore -.->|read only| statusd
+  statusd -->|/dev/headstart/status| terminal[terminal]
+  reset[hsctl reset or the reset devctl] -->|reset pulse| actiond
+  trusted -->|event lines| serial[(event log on the second serial port)]
+  serial --> bridge[bridge.py on the Mac] --> page[dashboard]
+  supervisor -.->|spawn, restart on death| trusted
+  supervisor -.->|spawn, restart on death| statusd
+  modeld[modeld advisor, stretch] -.->|opinion through shared memory| detectd
+```
+
+| Process | Priority | Job | Talks to |
+|---|---|---|---|
+| supervisor | 60 | Spawns every process at its own priority; restarts a process when death notification reports it gone | Every process, by death notification |
+| actiond | 50 | Applies the probability thresholds and measured trip levels, keeps the latches, writes the action event lines | Server for detectd; receives the reset pulse |
+| detectd | 45 | P wave trigger, measured shaking, features and the forecast | Server for sensord, client of actiond |
+| sensord | 40 | Replays a recording on absolute deadlines | Client of detectd |
+| statusd | 10 | Resource manager: `/dev/headstart/status` from the latch store, and the reset devctl | Reads the latch store; sends the reset pulse |
+| modeld (stretch) | 30, drops to 5 when its CPU budget is spent | Neural earthquake-versus-noise detector | Publishes to shared memory that detectd reads |
+
+Design rules:
+
+- **The trusted path never waits on a lower-priority process.** statusd only reads the latch store, the event log goes to a serial port, and the advisor, if built, publishes into shared memory that detectd reads on its own schedule ([ADR-0001](adr/0001-forecast-on-trusted-path.md), [ADR-0005](adr/0005-event-log-on-serial-port.md)).
+- **Priorities hold.** detectd, actiond and the supervisor receive on fixed-priority channels, and every pulse is sent at an explicit priority, so no client can pull the trusted path down ([ADR-0007](adr/0007-fixed-priority-channels.md)).
+- **Servers reply at once.** detectd and actiond copy the message and reply before doing work, so a client is never held.
+- **Restart on death.** The supervisor restarts a process when death notification reports it gone. There are no heartbeats ([ADR-0006](adr/0006-restart-on-death-latches-in-actiond.md)).
+- **Latches survive a restart.** actiond writes each latch to the latch store before it fires the action, and a restarted actiond re-maps the store, so no action is lost or fired twice. The other processes restart cold: sensord resumes the replay at its wall-clock position, and detectd re-arms after its warm-up while its measured-shaking override works from the first sample. Nothing restarts the supervisor.
+- **One protocol header.** All message and pulse types live in `src/common/protocol.h`.
+
+The priority numbers are a starting design and can change, as long as the order stays the same.
+
+## Detection and forecast
+
+Three layers in detectd produce the decision input, all on the trusted path. The advisor can be added after the Wednesday gate without changing any of them.
+
+| Layer | Method |
+|---|---|
+| Trigger | Ratio of a short-window to a long-window average of the band-passed vertical axis (STA/LTA), confirmed only if the signal holds |
+| Measured shaking | The larger horizontal acceleration on every sample, with each axis's resting offset removed |
+| Forecast | Log-linear regression of peak shaking on the features of each feature window, with coefficients in a generated header |
+| Advisor (stretch, in modeld) | Small 1D convolutional network on a two second window that outputs the probability that the signal is an earthquake and not noise. If it is absent or late, no decision changes |
+
+Trigger parameters, taken from the research defaults in [docs/research/eew-parameters.md](research/eew-parameters.md):
+
+- Remove the mean, then apply a causal 0.5 to 10 Hz band-pass to the vertical axis.
+- Short window 0.5 s, long window 10 s. Trigger when the short-window mean absolute amplitude reaches 4 times the long-window one; detrigger at 2.
+- Confirm before the first forecast: the signal must stay above the noise floor for at least 0.2 s, and the ratio must stay at or above 2 for the first 0.5 s. A trigger that fails confirmation is withdrawn, and nothing forecast-driven has fired by then.
+
+Forecast details:
+
+- **Target.** Peak shaking later in the same recording. Recordings that stop during shaking are left out of the labels, because their true peak is unknown.
+- **Features.** For each feature window: peak acceleration, velocity and displacement so far, the dominant period, and cumulative absolute velocity. Velocity and displacement use a 0.075 Hz high-pass, not the trigger's band.
+- **Output.** A median in log10 and a spread σ for each feature window. σ is that window's error on the training data ([ADR-0003](adr/0003-forecast-method-and-fixed-thresholds.md)).
+- **Probability.** The strong-shaking probability is 1 − Φ((log10 S − μ)/σ), where S is the strong level, μ the median and Φ the standard normal distribution.
+- **Strong level.** 0.085 g (83 cm/s²) of measured shaking, fixed from the literature ([ADR-0002](adr/0002-strong-level-and-measured-trip-levels.md)).
+
+Training rules:
+
+- Train in Python on the Mac, then export to `include/generated/forecast_coeffs.h`. The header is committed, so a fresh checkout builds without data or training. Nothing on the target needs Python.
+- Feature windows start at the sample where the C trigger fires, and the training pipeline runs the same C trigger code.
+- Split by earthquake, never by window: evaluation leaves one earthquake out at a time, so no earthquake appears in both training and test data.
+- Inference uses fixed size arrays and no dynamic memory.
+
+Metrics reported in the README:
+
+| Metric | Meaning |
+|---|---|
+| Detection rate | Share of recordings with a clear P-wave pick that trigger |
+| False triggers | Triggers per device-hour of quiet noise, and on each disturbance; target zero |
+| Time to detection | From the P-wave pick to the trigger |
+| Range coverage | How often the 80% forecast range contains the peak shaking, per earthquake, with that earthquake left out of training |
+| Action outcomes | For each action, how often it fired when strong shaking followed and when it did not |
+| Seconds gained | Per action, on each recording that reaches strong shaking; none for an action that the override fired |
+
+## Action policy
+
+Each action fires when the strong-shaking probability passes its own probability threshold, and the threshold rises with the cost of a false alarm. The thresholds are fixed design choices, not tuned on the data ([ADR-0003](adr/0003-forecast-method-and-fixed-thresholds.md)). The measured-shaking override fires an action when measured shaking reaches its measured trip level ([ADR-0002](adr/0002-strong-level-and-measured-trip-levels.md)).
+
+| Action | Cost of a false alarm | Probability threshold | Measured trip level |
+|---|---|---|---|
+| Sound the alarm | Low | 0.30 | 0.085 g (the strong level) |
+| Recall the elevator | Low, but it takes the elevator out of service | 0.50 | 0.085 g |
+| Unlock the exits | Medium, a security cost | 0.70 | 0.085 g |
+| Close the gas valve | High, needs a manual relight | 0.90 | About 0.15 g, unverified |
+
+Rules that hold in every case:
+
+- An action that has fired stays fired until the next reset.
+- The reset command clears every latch at once. There is no automatic re-arm ([ADR-0004](adr/0004-reset-by-command.md)).
+- A forecast that arrives late or not at all changes nothing already fired. Until the first forecast, only the override can fire.
+- Thresholds and trip levels live in one place, `src/actiond/policy_config.h`, so a building owner can trade false alarms against seconds gained. A rebuild applies a change.
+
+## QNX features used
+
+Every row below maps a QNX 8.0 feature to where it is used. This table goes into the README as the evidence of QNX use, with the function names filled in from the code.
+
+| QNX feature | Where | Why it matters here |
+|---|---|---|
+| Synchronous message passing (MsgSend, MsgReceive, MsgReply) with name_attach and name_open | `src/common/ipc.c`; sensord to detectd to actiond | Samples and decisions move with no queues: a sender waits until the receiver replies |
+| Fixed-priority channels (`_NTO_CHF_FIXED_PRIORITY`) | detectd, actiond, supervisor | No client or pulse can lower a trusted-path server's priority |
+| Pulses (MsgSendPulse) | The reset command, timer wake-ups | Notifications that never block the sender |
+| Fixed priority scheduling (SCHED_FIFO), set at spawn | Every process, from `src/supervisor/` | The trusted path runs ahead of statusd and the shell |
+| Resource manager (resmgr_attach, iofunc, devctl) | `src/statusd/` | `/dev/headstart/status` shows the latches, and a devctl sends the reset command |
+| Timers that deliver pulses, on absolute deadlines | sensord | The replay never drifts, and it resumes at the right sample after a restart |
+| Shared memory (shm_open, mmap) | actiond's latch store, read by statusd | Latches survive an actiond crash, and readers never block actiond |
+| Process supervision (posix_spawn, death notification) | `src/supervisor/` | A crashed process restarts within 1 s at its own priority |
+| Monotonic timestamps (clock_gettime_mon_ns) | `src/common/log.c` | Each event line carries a guest timestamp for latency |
+| System logger (slog2) | `src/common/log.c` | Every event line also lands in one time ordered system log |
+| qcc build files and mkqnximage config | `Makefile`, `image/` | The repo builds and boots on QNX 8.0 for x86_64, and cross-compiles for aarch64le |
+
+Stretch items, only after the Wednesday gate:
+
+- modeld with the neural detector under a SCHED_SPORADIC CPU budget, receiving on a fixed-priority channel (check 7).
+- Boot the aarch64le image.
+- Drop root abilities with procmgr_ability.
+- Capture a kernel trace of one event with tracelogger and keep it in docs/evidence.
+
+## Data
+
+All earthquake data comes from the OpenEEW archive of raw accelerometer recordings, in a [public S3 bucket](https://registry.opendata.aws/grillo-openeew/) (`https://grillo-openeew.s3.amazonaws.com/`) that needs no AWS account. Headstart uses its legacy Mexican sensors: 31.25 Hz, x axis vertical, acceleration in gal with no gravity, and device locations in the metadata. The archive ends on 2022-06-16. Details are in [docs/research/openeew-data.md](research/openeew-data.md).
+
+| Set | Size | Use |
+|---|---|---|
+| M7 earthquakes | 3 earthquakes (2018 M7.2, 2020 M7.4, 2021 M7.0), 41 recordings, 7 of them reaching strong shaking | Forecast evaluation, leaving one earthquake out at a time; the demo |
+| Moderate earthquakes | Every catalogued M5 to M6.9 Mexican earthquake recorded by these sensors, listed in `model/events.csv` | Forecast training only |
+| Quiet noise | At least 10 device-hours from the same sensors, with no catalogued earthquake | False trigger test |
+| Disturbances | Synthetic truck and door-slam signals, each with its stated peak, labelled synthetic | False trigger test |
+
+Pipeline:
+
+1. `model/fetch_data.py` downloads the recordings around each earthquake in `model/events.csv`, rebuilding sample times from the device clock.
+2. `model/pick_p.py` marks an independent P-wave pick on each recording, for the time-to-detection metric only.
+3. `model/convert.py` writes each recording as a replay file for sensord ([ADR-0008](adr/0008-replay-on-device-clock-grid.md)).
+4. `model/make_dataset.py` runs the C trigger, extracts the features of each feature window and writes the earthquake-level split.
+5. `model/train_forecast.py` fits the forecast, and `model/export_c.py` writes `include/generated/forecast_coeffs.h`.
+6. `model/evaluate.py` produces the metrics and the results table.
+
+Replay file format:
+
+- **Header.** Magic `HSR1`, format version, sample rate, sample count, axis order with the vertical axis first, units (gal), recording id, and a flag for a recording cut short during shaking.
+- **Samples.** Little-endian float32, three per row.
+- **Grid.** The converter puts samples on a uniform 31.25 Hz grid. A gap longer than 0.5 s ends the recording there.
+
+Rules:
+
+- Rebuild sample times from the device clock; do not trust the header's sample rate alone.
+- The replay files for the demo, the evidence run and the tests are committed in `data/` under CC BY-SA 4.0. They carry credit to Grillo and OpenEEW, a link to the license and a note of the changes. The README says `data/` is not Apache 2.0, and raw downloads stay untracked.
+- Label every synthetic recording as synthetic, in the file name and in the results.
+
+## Dashboard
+
+The dashboard is one HTML page with no framework, fed by the event log. It is what the video shows.
+
+| Panel | Shows |
+|---|---|
+| Waveform | The replayed recording, plotted on the Mac, with a marker at the trigger |
+| Forecast | The forecast median and its 80% range for each feature window |
+| Actions | Four lights (alarm, elevator, exits, gas) with the time each fired and whether the forecast or the override fired it |
+| Seconds gained | A counter per action, fixed when strong shaking arrives |
+| Health | One light per process, plus its restart count |
+
+How the data reaches the browser: the processes write event lines to the guest's second serial port, QEMU writes that port to a file on the Mac, and `dashboard/bridge.py` tails the file and serves it to the page. Replays, kills and resets run in the terminal, which the video also shows. Nothing on the target depends on the dashboard ([ADR-0005](adr/0005-event-log-on-serial-port.md)).
+
+The event log has one line per occurrence. The values below are illustrative, not real output:
+
+```text
+t=0.000   sensord  REPLAY    recording=2018-02-16-pinotepa-m7.2/006
+t=8.420   detectd  TRIGGER
+t=8.920   detectd  FORECAST  window=0.5 median_g=0.051 sigma=0.67 p=0.34
+t=8.921   actiond  FIRE      action=alarm cause=forecast p=0.34
+t=10.420  detectd  FORECAST  window=2 median_g=0.094 sigma=0.49 p=0.58
+t=10.421  actiond  FIRE      action=elevator cause=forecast p=0.58
+t=20.810  detectd  STRONG    measured_g=0.085
+t=20.811  actiond  FIRE      action=exits cause=override measured_g=0.085
+```
+
+Each line carries the replay time `t` in seconds from the start of the recording, and the guest's monotonic time in nanoseconds (`mono_ns`, left out above) for latency.
+
+Video rule: no third party logos or copyrighted music may appear, so record only this page and the terminal.
+
+## Repository layout, build and run
+
+One public GitHub repo named headstart holds the code, the data the demo needs, and the evidence. Files marked (exists) are in the repo now; the rest are planned.
+
+```text
+headstart/
+  LICENSE                    Apache 2.0 (exists)
+  README.md                  what it is, build and run, evidence table, results (exists, stub)
+  GLOSSARY.md                domain terms (exists)
+  Makefile                   host tests (exists); QNX targets for x86_64 and aarch64le
+  pyproject.toml, uv.lock    Python 3.12 environment for model/ (exists)
+  src/
+    common/                  protocol.h, ipc.c, log.c
+    sensord/                 replays a recording on absolute deadlines
+    detectd/                 trigger.c and trigger.h (exist), measured shaking, features, forecast
+    actiond/                 policy, policy_config.h, latch store
+    statusd/                 resource manager at /dev/headstart/status, reset devctl
+    supervisor/              spawn, restart on death
+    tools/                   hsctl, the reset command
+    modeld/                  stretch: neural detector under a CPU budget
+  include/generated/         forecast_coeffs.h, committed, with a stub until the first export
+  model/                     fetch_data.py, events.csv, pick_p.py (exist), convert.py,
+                             make_dataset.py, train_forecast.py, export_c.py, evaluate.py
+    tests/                   pytest: earthquake-level split, Python and C parity
+  data/                      LICENSE (CC BY-SA 4.0) and replay files; raw downloads stay untracked
+  dashboard/                 index.html, bridge.py
+  image/                     mkqnximage options and snippets, run_demo (runs on the guest)
+  scripts/                   setup-mac.sh (exists), build.sh, boot.sh, evidence.sh
+  tests/                     host tests: check.h and test_trigger.c (exist), policy, features
+  docs/
+    spec.md, adr/, research/ this spec, the decisions, the research notes (exist)
+    codelab/                 the tutorial
+    evidence/                event logs from the evidence run
+  .github/workflows/ci.yml   host and model tests on every push (exists: host tests)
+```
+
+Build and run, as the README will state them:
+
+| Step | Where | Command |
+|---|---|---|
+| One-time setup | Mac | `scripts/setup-mac.sh` |
+| Host tests | Mac or Linux | `make test` |
+| Model tests | Mac | `uv run pytest` |
+| Fetch and prepare data | Mac | `uv run python -I model/fetch_data.py`, then `pick_p.py` and `convert.py` the same way |
+| Train and export the forecast | Mac | `uv run python -I model/make_dataset.py`, then `train_forecast.py`, `export_c.py` and `evaluate.py` |
+| Build binaries and the image | Mac; runs in the `qnx-build` container | `scripts/build.sh`: `make ARCH=x86_64`, `make ARCH=aarch64le`, then `mkqnximage` in `image/` |
+| Boot | Mac | `scripts/boot.sh`: QEMU with the console on the terminal and the event log written to a file |
+| Run the demo | Guest console | `run_demo <recording>` |
+| Evidence run | Mac | `scripts/evidence.sh`: boots, replays every recording, saves the event logs to `docs/evidence/` |
+
+Deployment decisions:
+
+- Binaries, `run_demo` and the replay files are built into the image with mkqnximage. Nothing is copied in after boot.
+- The serial console is the primary channel, and SSH is not required. Any QEMU port forward binds to 127.0.0.1, because the development image has default passwords.
+- The demo runs as root, because statusd's resource manager needs the path-space ability.
+
+Conventions:
+
+- C11. Host builds add `-Wpedantic` and the address and undefined-behaviour sanitizers. QNX builds use `-std=c11 -D_QNX_SOURCE -Wall -Wextra -Werror -O2`.
+- The README names the QNX version with its patch level (SDP 8.0.x), the target (QEMU x86_64, with aarch64le cross-compiled) and the toolchain (qcc, GCC 12.2).
+- Generated headers are committed. Until the first export, a stub with the same symbols keeps the build working.
+- CI runs the host and model tests. The QNX build needs the licensed SDP, so it runs on the Mac.
+- No commit, pull request or project file credits an AI tool as author or contributor.
+
+## Mac setup
+
+The QNX host tools (qcc and mkqnximage) do not run on macOS, so the Mac builds inside an Ubuntu Docker container and boots the result with QEMU from Homebrew. `scripts/setup-mac.sh` walks through the one-time steps below. They follow the [QNX guide for macOS](https://qnx.software/en/blog/2026/how-to-use-macos-to-develop-for-qnx) for the SDP and the container, and the [resource manager codelab](https://github.com/DesignMaster-Solutions/qnx8-resmgr-codelab) (commit `d13f0fbda9b6`) for building and booting the image.
+
+Install, in this order:
+
+1. **License.** Create a myQNX account and get the free noncommercial QNX 8.0 license at [qnx.com/getqnx](https://www.qnx.com/getqnx). Confirm it shows in the QNX License Manager.
+2. **Docker Desktop.** Install it and confirm the Hello World example runs.
+3. **QEMU.** `brew install qemu`.
+4. **QNX Software Center for macOS Hosts.** Download it from myQNX, log in and activate the license.
+5. **The SDP.** In Software Center choose Add Installation, select QNX Software Development Platform 8.0, and install to `/Users/<you>/qnx800`.
+6. **Linux host tools.** In Manage Installation, open the Available tab, search for Host Tools and install QNX SDP Host Tools (Linux 64 bit).
+7. **Build container.** Get the files from [gitlab.com/qnx/projects/docker-mac](https://gitlab.com/qnx/projects/docker-mac). Run `docker-build-qnx-image.sh`, then `docker-create-container.sh`. Confirm a container named `qnx-build` is running. Its image is based on Ubuntu 20.04, which SDP 8.0 no longer supports, and one report says it no longer builds; if it fails, use the fallback below.
+8. **VS Code (optional).** Visual Studio Code with the QNX Toolkit extension.
+
+The container sees the Mac's home folder at `/home/<you>`, so the repo must live under the home folder, and paths inside the container start with `/home/<you>`. `setup-mac.sh` records the SDP path and the container name in a local `.env` file.
+
+Daily loop:
+
+| Step | Where | Command |
+|---|---|---|
+| Build | Mac | `scripts/build.sh`, which compiles in the container and builds the image |
+| Boot | Mac | `scripts/boot.sh` |
+| Run | Guest console | `run_demo <recording>` |
+
+`scripts/boot.sh` starts from the codelab's QEMU command, which runs with no network, and adds a user-mode network forward bound to 127.0.0.1 and a second serial port for the event log.
+
+Known issues:
+
+- On Apple silicon the container emulates an x86 host, so builds are slower than on Linux.
+- The x86_64 guest is also emulated on Apple silicon, by QEMU's software emulator (TCG). Do not quote its timing as hardware numbers.
+- Software Center may report that `qnx800/host/darwin/x86_64` is not a directory. The QNX guide says to ignore it.
+- Some Macs flag Docker components as malware. The workaround is in [issue 7520 of the docker/for-mac repo](https://github.com/docker/for-mac/issues/7520).
+
+Fallback: if QNX is not booting on the Mac by 6 pm on Monday, switch to the codelab's route: an Ubuntu 24.04 container with a headless SDP install (`qnxsoftwarecenter_clt -cleanInstall -installBaseline com.qnx.qnx800`). The last resort is an Ubuntu x86 machine in the cloud. [One entrant](https://github.com/DrAhmed7887/hack-qnx) ran QNX 8.0 under QEMU in a GitHub Codespace, though how they installed the SDP there is not published.
+
+## Team and five day plan
+
+The work splits into three tracks. With two people, merge Model and Experience. Alone, build the safe version first.
+
+The **safe version** is the smallest Headstart that must run end to end by the Wednesday gate: sensord, detectd (trigger, measured shaking and the forecast from the committed header), actiond (policy, latch store, event lines), the supervisor and the reset command, booted in QEMU x86_64. Its pass condition: replaying the 2018 M7.2 recording from device 006 writes trigger, forecast and action lines to the event log, and killing actiond during that replay loses no latch.
+
+| Track | Owns |
+|---|---|
+| Target | C processes, message passing, resource manager, image and boot |
+| Model | Data, forecast, export to C, evaluation |
+| Experience | Dashboard, codelab, video, README |
+
+| Day | Target | Model | Experience | Done when |
+|---|---|---|---|---|
+| Sun Nov 29 | License, Docker, QEMU, SDP download | Python environment, data research | Repo with LICENSE, spec review | `make test` passes |
+| Mon Nov 30 | QNX boots in QEMU; two processes exchange a message | Download the M7 recordings, P-wave picks, converter | Dashboard skeleton on a sample event log | A message round trip prints on the guest console |
+| Tue Dec 1 | sensord, detectd (trigger, measured shaking), actiond, with the event log on the serial port | Fit the forecast, export the header, Python and C parity test | Dashboard reads the event log from QEMU | A replay of 2018 device 006 logs the trigger and the override's actions |
+| Wed Dec 2 | Forecast in detectd, supervisor, latch store, reset command, recovery test. Safe version done | Moderate earthquakes, quiet noise hours, disturbances, false trigger test | Start the codelab from working code | The safe version's pass condition |
+| Thu Dec 3 | statusd, aarch64le cross-compile, then stretch items | `evaluate.py` results per earthquake; the neural detector if the stretch is on | Finish the codelab, draft the video script | Checks 1 to 6, 8 and 9 pass |
+| Fri Dec 4 | Freeze code by noon, evidence run over every recording | Results table for the README | Record the video, write the README, submit | Submission sent |
+
+Rules:
+
+1. Wednesday at 9 pm is a hard gate. If the safe version does not meet its pass condition, the stretch items are dropped for good: modeld, the neural detector, the CPU budget and the aarch64 boot.
+2. Every extra has a fallback. If the dashboard is not ready, the video shows the event log in the terminal.
+3. Nothing new after Friday noon. The afternoon is for the video and the submission.
+4. Everyone helps on Monday until two processes exchange a message on QNX.
+
+The official deadline is Dec 15, so Dec 5 to Dec 14 is buffer for fixes, not for new features.
+
+## Testing and acceptance criteria
+
+Headstart is done when checks 1 to 6, 8 and 9 pass and their output is saved in docs/evidence. Check 7 applies only if the advisor stretch lands. Checks 1 to 3, 5 and 6 run on QNX 8.0 in QEMU; check 4 runs on the Mac, check 8 in a clean container and check 9 in GitHub Actions.
+
+| # | Check | How it is tested | Pass condition |
+|---|---|---|---|
+| 1 | Every recording with a clear P-wave pick triggers | Evidence run over the M7 earthquakes | Every such recording triggers; time to detection is reported |
+| 2 | No quiet noise or disturbance triggers | Evidence run over at least 10 device-hours of quiet noise and every disturbance | Zero triggers |
+| 3 | Decisions are fast | `mono_ns` in the event log | Under 100 ms from a completed feature window, or a sample above a measured trip level, to the action's line |
+| 4 | The forecast range is reported honestly | `model/evaluate.py`, leaving one earthquake out at a time | Coverage of the 80% range reported per earthquake; no pass threshold |
+| 5 | The gas valve never closes on weak shaking | Event log over every replayed recording | No gas line on any recording whose peak shaking stays below the strong level |
+| 6 | Killing any one process except the supervisor during a replay loses nothing | Kill each process in turn during the 2018 device 006 replay | Every action that fires in an uninterrupted replay still fires, none fires twice, and the process is back within 1 s |
+| 7 | The advisor cannot slow the trusted path (stretch) | Replays with modeld running, killed, and starved by a CPU hog at its priority on one CPU | The trusted path's event lines match a replay without modeld |
+| 8 | A fresh checkout builds from the README | Clean clone in a new container | x86_64 binaries and image build, and aarch64le binaries cross-compile |
+| 9 | Host and model tests pass | GitHub Actions | Green on the submitted commit |
+
+Test layers:
+
+- **Host tests.** The trigger, the policy, the features and the forecast are plain C functions, compiled natively with sanitizers and tested against known inputs (`make test`).
+- **Model tests.** Python checks that the split is by earthquake, and that the C features and forecast match Python on the same recordings within a relative tolerance of 1e-4 (`uv run pytest`).
+- **Target tests.** Evidence runs on QNX, with one event log per recording.
+- **Fault tests.** Process kills during a replay and, with the stretch, CPU starvation of modeld.
+
+Honesty rules for the results: report misses and false triggers, state that timing comes from an emulator, keep synthetic recordings out of the rates, and report strong-shaking results per earthquake, since only three earthquakes reach the strong level.
+
+## Deliverables and submission checklist
+
+Everything Devpost asks for, plus what the bonus prizes need.
+
+Repo:
+
+- [ ] Public GitHub repo with all source, assets and build files
+- [ ] Apache 2.0 LICENSE at the root, detected in the About section
+- [ ] README: what it is, build and run steps, QNX version, target, toolchain
+- [ ] README: QNX evidence table with file and function names
+- [ ] README: results table and the research demo disclaimer
+- [ ] `data/` LICENSE (CC BY-SA 4.0) with credit to Grillo and OpenEEW and a note of the changes, and a README line saying `data/` is not Apache 2.0
+- [ ] docs/evidence with the event log of every recording in the evidence run
+- [ ] Host and model tests passing in CI
+
+Video:
+
+- [ ] Under three minutes (the script below runs to 2:50)
+- [ ] Shows Headstart running on QNX 8.0 in QEMU
+- [ ] Covers the earthquake replay, the noise replay and one crash recovery
+- [ ] No third party logos, no copyrighted music
+- [ ] Public on YouTube, link on the submission form
+
+Devpost form:
+
+- [ ] Category set to Robotics & Medical
+- [ ] Text description of features and functionality, in English
+- [ ] Explanation of how the project uses QNX, with files and functions
+- [ ] Repo link
+- [ ] Codelab URL for the tutorial bonus
+- [ ] Team members added and the Representative named
+
+Codelab:
+
+- [ ] Title: build a supervised message passing pipeline on QNX 8.0
+- [ ] Starts from an empty folder and ends with two message passing processes and a supervisor that restarts either one
+- [ ] Every step tested on a clean setup
+- [ ] Written during the submission period
+
+Video script, under three minutes:
+
+| Time | Shot |
+|---|---|
+| 0:00 to 0:20 | The problem: seconds between the P wave and strong shaking |
+| 0:20 to 1:15 | Replay of a real earthquake, actions firing, seconds gained |
+| 1:15 to 1:35 | Replay of quiet noise and the synthetic truck, nothing fires |
+| 1:35 to 2:05 | Kill actiond mid event, the supervisor restarts it, no action is lost or repeated |
+| 2:05 to 2:35 | Why QNX: fixed priorities on fixed-priority channels, the latch store in shared memory, /dev/headstart |
+| 2:35 to 2:50 | Results table, repo link, disclaimer |
+
+## Risks and fallbacks
+
+The biggest risk is the Mac toolchain on Monday. Each risk below has a mitigation.
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| QNX does not build or boot on the Mac by 6 pm Monday | Whole schedule slides | Ubuntu 24.04 container with a headless SDP install; then a cloud Ubuntu machine |
+| docker-mac's Ubuntu 20.04 image no longer builds | Lost setup time | The same Ubuntu 24.04 container |
+| The QNX license or the SDP download is slow | Lost setup time | Request the license and start the download on Sunday night |
+| Early forecasts are wide (about a factor of 4 at 0.5 s) | The alarm fires on some weak shaking | Thresholds stay fixed, and the README reports each action's outcomes |
+| Only 7 recordings from 3 earthquakes reach strong shaking | Strong-shaking results are case studies, not rates | Report per earthquake, and train on moderate earthquakes too |
+| SCHED_SPORADIC misbehaves on QNX 8.0 (stretch) | No CPU budget | Run modeld at a fixed low priority |
+| The aarch64le cross-compile fails | One architecture | Ship x86_64 and say so in the README |
+| The dashboard is not ready | Weaker video | Show the event log in the terminal |
+| A similar entry appears before the deadline | Less novelty | Lead with the per-action probability thresholds |
+| Judges see earthquake warning as outside the category | Lower fit score | State the timing and reliability case in the first lines of the README |
+
+Limits to state in the README:
+
+- A site near the hypocentre gets no warning before the S wave: about 4 km away for the first feature window, and about 8 km more for each further second of window and latency.
+- Headstart does not estimate an earthquake's location or magnitude.
+- Timing was measured in an emulator.
+- The QEMU image is QNX's development image with default passwords, so any port forward binds to 127.0.0.1.
+- The reset command stands in for a physical reset; a live building needs a reset policy.
+- The gas valve's measured trip level (0.15 g) is an unverified choice, informed by certified-valve standards.
+- This is research software and must not be relied on to protect people.
+
+## Open questions
+
+Three things this spec cannot answer yet:
+
+1. How many people are on the team, and who owns each track?
+2. Who is the Devpost Representative?
+3. Is the name Headstart final? Check that it is free on GitHub and not a trademark in this field.
+
+Answered since the first draft:
+- The Mac is Apple silicon, so both QNX guests run under QEMU's software emulator.
+- The OpenEEW data are CC BY-SA 4.0 (see Data).
+- The strong level is 0.085 g ([ADR-0002](adr/0002-strong-level-and-measured-trip-levels.md)).
+
+## Sources
+
+- [QNX Global Hackathon page](https://qnx.devpost.com/)
+- [QNX Global Hackathon official rules](https://qnx.devpost.com/rules)
+- [How to use macOS to develop for QNX](https://qnx.software/en/blog/2026/how-to-use-macos-to-develop-for-qnx)
+- [QNX SDP 8.0 Quickstart Guide, installation](https://qnx.com/developers/docs/8.0/com.qnx.doc.qnxsdp.quickstart/topic/install_host.html)
+- [QNX Everywhere getting started](https://www.qnx.com/developers/docs/qnxeverywhere/com.qnx.doc.qdd/topic/getting_started.html)
+- [mkqnximage reference](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/m/mkqnximage.html)
+- [docker-mac build container](https://gitlab.com/qnx/projects/docker-mac)
+- [Resource manager codelab built and booted from a Mac](https://github.com/DesignMaster-Solutions/qnx8-resmgr-codelab), commit `d13f0fbda9b6`
+- [hack-qnx: QNX 8.0 under QEMU in a GitHub Codespace](https://github.com/DrAhmed7887/hack-qnx)
+- [OpenEEW project](https://github.com/openeew/openeew)
+- [OpenEEW on the Registry of Open Data on AWS](https://registry.opendata.aws/grillo-openeew/)
+- Research notes with full citations: [QNX 8.0 platform](research/qnx-8-platform.md), [OpenEEW data](research/openeew-data.md), [EEW parameters](research/eew-parameters.md)
+- Design decisions: [docs/adr/](adr/)

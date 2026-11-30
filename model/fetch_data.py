@@ -1,0 +1,155 @@
+"""Download OpenEEW recordings around each earthquake in a catalogue (stdlib only, no AWS account).
+
+Usage:
+  python3 -I model/fetch_data.py [--events model/events.csv] [--out data/raw]
+                                 [--nearest 40] [--pre 60] [--post 240] [--force] [EVENT_ID ...]
+
+For each event, devices are taken nearest first from the country's devices.jsonl, using the rows
+whose location is valid at the origin; offline devices are skipped. Writes:
+  OUT/<event_id>/<device_id>.csv   t_unix,x,y,z (acceleration in gal, as recorded)
+  OUT/<event_id>/devices.csv       one row per recording written: distance, axes, sample rate
+devices.csv is written last, so an event that has one is complete and a rerun skips it
+(--force refetches).
+
+The catalogue's origins, epicentres and depths are USGS ComCat values, queried by usgs_id.
+The download logic is the tested fetch_window.py from docs/research/openeew-data.md.
+Recordings: Grillo / OpenEEW, CC BY-SA 4.0.
+"""
+import argparse
+import csv
+import datetime as dt
+import json
+import math
+import os
+import urllib.error
+import urllib.request
+
+BUCKET = "https://grillo-openeew.s3.amazonaws.com/"
+
+
+def get(key):
+    """Anonymous HTTPS GET; None if the object does not exist."""
+    req = urllib.request.Request(BUCKET + key, headers={"User-Agent": "headstart-fetch"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.read().decode("utf-8")
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 404):
+            return None
+        raise
+
+
+def km(lat1, lon1, lat2, lon2):
+    p1, p2, dl = math.radians(lat1), math.radians(lat2), math.radians(lon2 - lon1)
+    h = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 12742 * math.asin(math.sqrt(h))
+
+
+def bucket_keys(country, dev, t0, t1):
+    """One key per 5-minute file overlapping [t0, t1]; files are keyed by cloud_t."""
+    b = dt.datetime.fromtimestamp(t0, dt.timezone.utc).replace(second=0, microsecond=0)
+    b -= dt.timedelta(minutes=b.minute % 5)
+    while b.timestamp() <= t1:
+        yield (f"records/country_code={country}/device_id={dev}/year={b:%Y}/month={b:%m}/"
+               f"day={b:%d}/hour={b:%H}/{b:%M}.jsonl")
+        b += dt.timedelta(minutes=5)
+
+
+def device_samples(country, device_id, t0, t1):
+    """(samples, sample rate) for one device in [t0, t1]; (None, None) if it was offline."""
+    recs = []
+    # +2 s: a row's cloud_t trails its samples
+    for key in bucket_keys(country, device_id, t0, t1 + 2):
+        body = get(key)
+        if body:
+            recs += [json.loads(line) for line in body.splitlines() if line.strip()]
+    if not recs:
+        return None, None
+    # The order of rows within a file is not guaranteed.
+    recs.sort(key=lambda r: (r["cloud_t"], r.get("device_t", 0)))
+    if all("device_t" in r for r in recs):  # device clock shifted onto the cloud clock
+        lags = sorted(r["cloud_t"] - r["device_t"] for r in recs)
+        off = lags[len(lags) // 2]
+        def ref(r):
+            return r["device_t"] + off
+    else:
+        def ref(r):
+            return r["cloud_t"]
+    samples = []
+    for r in recs:  # per-sample time: ref_t - (n-1-i)/sr (openeew-python record.get_sample_t)
+        m = len(r["x"])
+        for i in range(m):
+            ts = ref(r) - (m - 1 - i) / r["sr"]
+            if t0 <= ts <= t1:
+                samples.append((ts, r["x"][i], r["y"][i], r["z"][i]))
+    samples.sort()
+    return samples, recs[0]["sr"]
+
+
+def write_atomic(path, lines):
+    tmp = path + ".part"
+    with open(tmp, "w") as f:
+        f.writelines(lines)
+    os.replace(tmp, path)
+
+
+def fetch_event(ev, out, nearest, pre, post):
+    t = dt.datetime.fromisoformat(ev["origin_utc"].replace("Z", "+00:00")).timestamp()
+    t0, t1 = t - pre, t + post
+    lat, lon = float(ev["lat"]), float(ev["lon"])
+    country = ev["country"]
+    listing = get(f"devices/country_code={country}/devices.jsonl")
+    if listing is None:  # ESP32-only countries (pr, nz) publish no device metadata
+        raise SystemExit(f"{ev['event_id']}: OpenEEW has no devices.jsonl for country "
+                         f"'{country}', so its devices cannot be located; only countries "
+                         "with device metadata (mx, cl, cr) can be fetched")
+    meta = [json.loads(line) for line in listing.splitlines() if line.strip()]
+    # Keep the rows whose location is valid at the origin.
+    at_origin = [d for d in meta if d["effective_from"] <= t <= d["effective_to"]]
+    at_origin.sort(key=lambda d: km(lat, lon, d["latitude"], d["longitude"]))
+    folder = os.path.join(out, ev["event_id"])
+    os.makedirs(folder, exist_ok=True)
+    rows = ["device_id,distance_km,vertical_axis,horizontal_axes,sr,samples\n"]
+    for d in at_origin:
+        samples, sr = device_samples(country, d["device_id"], t0, t1)
+        if samples is None:
+            continue  # device offline at that time: try the next nearest
+        write_atomic(os.path.join(folder, d["device_id"] + ".csv"),
+                     ["t_unix,x,y,z\n"] + [f"{s[0]:.3f},{s[1]},{s[2]},{s[3]}\n" for s in samples])
+        dist = km(lat, lon, d["latitude"], d["longitude"])
+        horizontal = " ".join(d["horizontal_axes"])
+        rows.append(f"{d['device_id']},{dist:.1f},{d['vertical_axis']},{horizontal},"
+                    f"{sr},{len(samples)}\n")
+        print(f"{ev['event_id']} {d['device_id']} {dist:6.1f} km vertical={d['vertical_axis']} "
+              f"sr={sr} samples={len(samples)}")
+        if len(rows) - 1 == nearest:
+            break
+    write_atomic(os.path.join(folder, "devices.csv"), rows)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("event_ids", nargs="*", help="events to fetch (default: all in the catalogue)")
+    ap.add_argument("--events", default=os.path.join(os.path.dirname(__file__), "events.csv"))
+    ap.add_argument("--out", default="data/raw")
+    ap.add_argument("--nearest", type=int, default=40, help="most recordings to keep per event")
+    ap.add_argument("--pre", type=float, default=60, help="seconds before the origin")
+    ap.add_argument("--post", type=float, default=240, help="seconds after the origin")
+    ap.add_argument("--force", action="store_true", help="refetch events that are already complete")
+    args = ap.parse_args()
+    with open(args.events, newline="") as f:
+        events = list(csv.DictReader(f))
+    unknown = set(args.event_ids) - {e["event_id"] for e in events}
+    if unknown:
+        ap.error(f"not in {args.events}: {', '.join(sorted(unknown))}")
+    for ev in events:
+        if args.event_ids and ev["event_id"] not in args.event_ids:
+            continue
+        if not args.force and os.path.exists(os.path.join(args.out, ev["event_id"], "devices.csv")):
+            print(f"{ev['event_id']}: complete, skipped")
+            continue
+        fetch_event(ev, args.out, args.nearest, args.pre, args.post)
+
+
+if __name__ == "__main__":
+    main()

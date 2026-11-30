@@ -1,0 +1,27 @@
+# Build outputs (host tests and QNX targets)
+build/
+output/
+*.o
+*.d
+
+# Local machine settings written by scripts/setup-mac.sh
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Downloaded recordings: fetched by model/fetch_data.py, never committed
+# unless the OpenEEW license allows it (see docs/spec.md, Data)
+data/raw/
+data/cache/
+
+# OS files
+.DS_Store
+
+# Agent workspace: local only, never published
+CLAUDE.md
+docs/agents/
+.scratch/
