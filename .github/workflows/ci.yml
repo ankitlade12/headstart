@@ -1,4 +1,4 @@
-name: host tests
+name: tests
 
 on:
   push:
@@ -9,5 +9,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Trigger and policy host tests (C11, ASan and UBSan)
+      - name: Host tests (C11, ASan and UBSan)
         run: make test
+
+  model-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - name: Model tests (pytest, locked environment without the stretch group)
+        run: uv run --locked pytest

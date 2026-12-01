@@ -16,6 +16,10 @@ _Avoid_: trace, record, waveform file
 Playing one **Recording** through Headstart as if it were a live sensor, at the pace it was recorded.
 _Avoid_: simulation, playback
 
+**Replay file**:
+The file that holds one **Recording** as sensord plays it: every sample as recorded, each at its own time.
+_Avoid_: replay (for the file), recording file
+
 **Quiet noise**:
 A **Recording** with no catalogued **Earthquake** in it, used to count false **Triggers**.
 _Avoid_: background, idle data

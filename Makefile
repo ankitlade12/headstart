@@ -1,5 +1,5 @@
 # Headstart build
-#   make test   host build of the plain-C logic and the host tests (macOS or Linux)
+#   make test    host build of the plain-C logic and the host tests (macOS or Linux)
 # QNX 8.0 targets (make ARCH=x86_64 | aarch64le) arrive with the first QNX process.
 
 ifneq ($(ARCH),)
@@ -12,17 +12,25 @@ HOST_CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -Werror -O1 -g \
                -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 HOST_BUILD  := build/host
 
-TESTS := test_trigger test_policy
+TESTS := test_trigger test_policy test_replay_file
 
 .PHONY: test clean
+.DEFAULT_GOAL := test
 
 test: $(TESTS:%=$(HOST_BUILD)/%)
 	@for t in $^; do echo "== $$t"; $$t || exit 1; done
 
-$(HOST_BUILD)/test_trigger: tests/test_trigger.c src/detectd/trigger.c src/detectd/trigger.h tests/check.h | $(HOST_BUILD)
+$(HOST_BUILD)/test_trigger: tests/test_trigger.c src/detectd/trigger.c src/detectd/trigger.h \
+                            tests/check.h | $(HOST_BUILD)
 	$(HOST_CC) $(HOST_CFLAGS) -Isrc -Itests -o $@ $(filter %.c,$^) -lm
 
-$(HOST_BUILD)/test_policy: tests/test_policy.c src/actiond/policy.c src/actiond/policy.h src/actiond/policy_config.h tests/check.h | $(HOST_BUILD)
+$(HOST_BUILD)/test_policy: tests/test_policy.c src/actiond/policy.c src/actiond/policy.h \
+                           src/actiond/policy_config.h tests/check.h | $(HOST_BUILD)
+	$(HOST_CC) $(HOST_CFLAGS) -Isrc -Itests -o $@ $(filter %.c,$^) -lm
+
+$(HOST_BUILD)/test_replay_file: tests/test_replay_file.c src/common/replay_file.c \
+                                src/common/replay_file.h tests/check.h \
+                                tests/fixtures/tiny.hsr | $(HOST_BUILD)
 	$(HOST_CC) $(HOST_CFLAGS) -Isrc -Itests -o $@ $(filter %.c,$^) -lm
 
 $(HOST_BUILD):

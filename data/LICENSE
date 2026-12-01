@@ -1,0 +1,24 @@
+The recordings in this folder are licensed under the Creative Commons Attribution-ShareAlike 4.0
+International License (CC BY-SA 4.0): https://creativecommons.org/licenses/by-sa/4.0/
+
+They are NOT covered by the Apache License 2.0 that applies to the rest of this repository.
+
+Source and attribution
+  Earthquake recordings from the OpenEEW project by Grillo, published in the OpenEEW dataset
+  (https://registry.opendata.aws/grillo-openeew/, https://github.com/openeew/openeew) under
+  CC BY-SA 4.0.
+
+Changes made to the source data
+  - Selected the time windows around three earthquakes (2018-02-16 M7.2, 2020-06-23 M7.4 and
+    2021-09-08 M7.0), from 60 s before to 240 s after each origin, for the devices that
+    recorded them.
+  - Rebuilt each sample's time from the device clock and the device's median offset to the
+    cloud clock. Every sample value is kept as recorded; nothing is resampled.
+  - Kept, for each recording, only the stretch without a gap longer than 0.5 s that holds the
+    earthquake's origin, and left out the one recording that started less than 20 s before it.
+  - Reordered the axes with the vertical axis first and stored each sample with its time as
+    little-endian float32 values in gal, in the replay format described in
+    model/replay_file.py.
+
+No warranties are given. These adapted recordings are shared under the same license,
+CC BY-SA 4.0.

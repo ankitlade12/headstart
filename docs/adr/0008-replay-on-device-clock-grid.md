@@ -1,3 +1,7 @@
+---
+status: superseded by ADR-0009
+---
+
 # Recordings are replayed on a grid rebuilt from the device clock
 
 The converter rebuilds each sample's time from the device clock, the way `model/fetch_data.py` does: `device_t` plus the device's median offset to the cloud clock. It then resamples onto a uniform 31.25 Hz grid, and sensord replays that grid on absolute deadlines.

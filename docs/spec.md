@@ -99,7 +99,7 @@ One team member acts as the Representative who submits and receives any prize.
 
 One event runs through seven steps, from the first sample to the reset:
 
-1. **Sense.** sensord replays a recording at the pace it was recorded, on a sample grid rebuilt from the sensor's own clock ([ADR-0008](adr/0008-replay-on-device-clock-grid.md)).
+1. **Sense.** sensord replays a recording at the pace it was recorded: each sample at its own time, rebuilt from the sensor's clock ([ADR-0009](adr/0009-replay-samples-at-recorded-times.md)).
 2. **Detect.** detectd triggers on the P wave and tracks measured shaking on every sample.
 3. **Forecast.** When each feature window (0.5, 1, 2 and 3 s after the trigger) completes, detectd forecasts peak shaking at the site, as a median with a spread that narrows as evidence builds.
 4. **Decide.** actiond turns the forecast into the strong-shaking probability and compares it with each action's probability threshold. Measured shaking that reaches an action's measured trip level fires that action directly.
@@ -258,20 +258,20 @@ Pipeline:
 
 1. `model/fetch_data.py` downloads the recordings around each earthquake in `model/earthquakes.csv`, rebuilding sample times from the device clock.
 2. `model/pick_p.py` marks an independent P-wave pick on each recording, for the time-to-detection metric only.
-3. `model/convert.py` writes each recording as a replay file for sensord ([ADR-0008](adr/0008-replay-on-device-clock-grid.md)).
+3. `model/convert.py` writes each recording as a replay file for sensord, keeping every sample exactly as recorded ([ADR-0009](adr/0009-replay-samples-at-recorded-times.md)).
 4. `model/make_dataset.py` runs the C trigger, extracts the features of each feature window and writes the earthquake-level split.
 5. `model/train_forecast.py` fits the forecast, and `model/export_c.py` writes `include/generated/forecast_coeffs.h`.
 6. `model/evaluate.py` produces the metrics and the results table.
 
-Replay file format:
+Replay file format (written by `model/replay_file.py`, read by `src/common/replay_file.c`):
 
-- **Header.** Magic `HSR1`, format version, sample rate, sample count, axis order with the vertical axis first, units (gal), recording id, and a flag for a recording cut short during shaking.
-- **Samples.** Little-endian float32, three per row.
-- **Grid.** The converter puts samples on a uniform 31.25 Hz grid. A gap longer than 0.5 s ends the recording there.
+- **Header.** Magic `HSR1`, format version, the sensor's nominal sample rate, sample count, the time of the first sample, the earthquake's origin, axis order with the vertical axis first, units (gal), recording id, and a flag for a recording that ends early (before the fetched window ends), whose peak shaking may be missing.
+- **Rows.** Four little-endian float32 values: the sample's time in seconds after the first sample, then the vertical and the two horizontal axes. Times start at 0 and strictly increase, and every value is finite.
+- **Times.** Every sample keeps its value and its device-clock time; nothing is resampled. A gap longer than 0.5 s splits a recording, and the replay file keeps the stretch that holds the origin. A replay file starts at least 20 s before its earthquake's origin (most start 60 s before), so the trigger has warmed up before any wave arrives; a recording that cannot is skipped.
 
 Rules:
 
-- Rebuild sample times from the device clock; do not trust the header's sample rate alone.
+- Keep every sample as recorded, at its time rebuilt from the device clock: never resample, and do not trust the header's sample rate alone.
 - The replay files for the demo, the evidence run and the tests are committed in `data/` under CC BY-SA 4.0. They carry credit to Grillo and OpenEEW, a link to the license and a note of the changes. The README says `data/` is not Apache 2.0, and raw downloads stay untracked.
 - Label every synthetic recording as synthetic, in the file name and in the results.
 
@@ -318,7 +318,7 @@ headstart/
   Makefile                   host tests (exists); QNX targets for x86_64 and aarch64le
   pyproject.toml, uv.lock    Python 3.12 environment for model/ (exists)
   src/
-    common/                  protocol.h, ipc.c, log.c
+    common/                  replay_file.c and replay_file.h (exist), protocol.h, ipc.c, log.c
     sensord/                 replays a recording on absolute deadlines
     detectd/                 trigger.c and trigger.h (exist), measured shaking, features, forecast
     actiond/                 policy, policy_config.h, latch store
@@ -327,20 +327,24 @@ headstart/
     tools/                   hsctl, the reset command
     modeld/                  stretch: neural detector under a CPU budget
   include/generated/         forecast_coeffs.h, committed, with a stub until the first export
-  model/                     fetch_data.py, catalogue.py, common.py, earthquakes.csv, earthquakes_dropped.csv,
-                             pick_p.py (exist), convert.py, make_dataset.py,
-                             train_forecast.py, export_c.py, evaluate.py
-    tests/                   pytest: earthquake-level split, Python and C parity
-  data/                      LICENSE (CC BY-SA 4.0) and replay files; raw downloads stay untracked
+  model/                     fetch_data.py, catalogue.py, common.py, earthquakes.csv,
+                             earthquakes_dropped.csv, pick_p.py, convert.py,
+                             replay_file.py (exist), make_dataset.py, train_forecast.py,
+                             export_c.py, evaluate.py
+    tests/                   pytest (exists): replay files, converter; to come:
+                             earthquake-level split, Python and C parity
+  data/                      LICENSE (CC BY-SA 4.0) and replay/, the M7 replay files (exist);
+                             raw downloads and cache/ stay untracked
   dashboard/                 index.html, bridge.py
   image/                     mkqnximage options and snippets, run_demo (runs on the guest)
   scripts/                   setup-mac.sh (exists), build.sh, boot.sh, evidence.sh
-  tests/                     host tests: check.h and test_trigger.c (exist), policy, features
+  tests/                     host tests: check.h, test_trigger.c, test_policy.c, test_replay_file.c
+                             and fixtures/tiny.hsr (exist), features
   docs/
     spec.md, adr/, research/ this spec, the decisions, the research notes (exist)
     codelab/                 the tutorial
     evidence/                event logs from the evidence run
-  .github/workflows/ci.yml   host and model tests on every push (exists: host tests)
+  .github/workflows/ci.yml   host and model tests on every push (exists)
 ```
 
 Build and run, as the README will state them:

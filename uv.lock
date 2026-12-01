@@ -221,12 +221,14 @@ dependencies = [
     { name = "obspy" },
     { name = "scikit-learn" },
     { name = "scipy" },
-    { name = "torch" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "pytest" },
+]
+stretch = [
+    { name = "torch" },
 ]
 
 [package.metadata]
@@ -235,11 +237,11 @@ requires-dist = [
     { name = "obspy" },
     { name = "scikit-learn" },
     { name = "scipy" },
-    { name = "torch" },
 ]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest" }]
+stretch = [{ name = "torch" }]
 
 [[package]]
 name = "idna"

@@ -8,12 +8,14 @@ dependencies = [
     "numpy",
     "scipy",
     "scikit-learn",
-    "torch",
     "obspy",
 ]
 
 [dependency-groups]
 dev = ["pytest"]
+stretch = [
+    "torch",
+]
 
 [tool.uv]
 package = false
