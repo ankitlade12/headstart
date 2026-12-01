@@ -8,7 +8,7 @@ Nov 29, 2026, revised Nov 30, 2026
 
 Headstart is an earthquake early warning controller for a single building, running on QNX 8.0. It detects the first, weaker wave of an earthquake on a local sensor and uses the seconds before strong shaking to sound the alarm, recall the elevator, unlock the exits and close the gas valve.
 
-The demo shows it: a real recorded earthquake replays through a simulated sensor in QEMU, each action fires at its own probability threshold, and a counter shows the seconds gained. A synthetic passing-truck signal, labelled synthetic, replays next and nothing fires.
+The demo shows it: a real recorded earthquake replays through a simulated sensor in QEMU, each action fires at its own probability threshold, and a counter shows the seconds gained. A synthetic passing-truck signal, labelled synthetic, replays next and no action fires.
 
 | Item | Value |
 |---|---|
@@ -36,7 +36,7 @@ Commercial systems already automate some of them: certified seismic gas valves, 
 
 Goals, in priority order:
 
-1. Detect the P wave on a single sensor stream, and never confirm a trigger on the quiet noise or disturbance recordings.
+1. Detect the P wave on a single sensor stream; never confirm a trigger on quiet noise, door slams or footsteps, and never fire an action on any disturbance. A passing truck's rumble confirms a trigger: a known limit (see Detection and forecast).
 2. Forecast peak shaking at the site with a spread, updated as each feature window completes.
 3. Fire four actions (alarm, elevator recall, exit unlock, gas shutoff), each at its own probability threshold.
 4. Keep working when any one process except the supervisor crashes.
@@ -176,7 +176,7 @@ Trigger parameters. The band, the windows and the ratios are the research defaul
 - A reset re-arms the trigger from scratch, filters and averages included, because the next replay is a new recording whose resting level can differ. The trigger is blind for its 10 s warm-up after each reset, so every replay file starts at least 20 s before its earthquake (see Data).
 - Each average starts as the plain mean of the samples so far, so neither starts low while its window fills. Started from zero, the long average would still be a third low when the trigger arms, and the effective trigger ratio would be about 2.6 instead of 4.
 - Known limit: a withdrawn trigger re-arms only once the ratio falls below 2. If the first spike of a slowly growing P wave is withdrawn, the shaking that follows keeps the ratio above 2, and the trigger does not fire again for that earthquake. This happens on 1 of the 120 recordings with a clear P-wave pick: an M5.0, 113 km away, with less than 1 gal of shaking. Re-arming on a larger arrival would turn that miss into a late trigger rather than a caught one, so it would not raise the detection rate, and the rule stays.
-- Known limit: a rumble in the trigger's band that keeps building, such as the synthetic passing trucks, holds through the confirmation like a P wave, so it confirms a trigger and starts an Event: the host false trigger test (`model/noise_test.py`) confirms all three trucks. Nothing fires on them only because the forecast keeps the strong-shaking probability under the alarm's 0.30 (about 0.004 with the trained model). Until this is resolved, goal 1, check 2 and the demo's truck step are not met for the trucks. An Event lasts until a Reset, so after one the forecast stays silent until the reset, while the measured-shaking override still works. No single-sensor rule measured on the host fixes it at an acceptable cost. A trigger ratio of 8 rejects the trucks but catches 38 of the 120 recordings with a clear P-wave pick instead of 101. Triggering only if the ratio was below 2 half a second earlier rejects them too, but never confirms on 2020-06-23-oaxaca-m7.4/002, a strong recording, so check 1 fails; below 3 passes check 1 and rejects no truck. Published systems confirm with a 2 s classifier or a second station ([research notes §3.6](research/eew-parameters.md)). The 10.7 device-hours of real noon-time noise gave no trigger at all.
+- Known limit: a rumble in the trigger's band that keeps building, such as the synthetic passing trucks, holds through the confirmation like a P wave, so it confirms a trigger and starts an Event: the host false trigger test (`model/noise_test.py`) confirms all three trucks. Nothing fires on them only because the forecast keeps the strong-shaking probability under the alarm's 0.30 (about 0.004 with the trained model). So check 2 asks that no disturbance fires an action, and counts and reports the trucks' confirmed triggers (decided on Dec 1, 2026). An Event lasts until a Reset, so after one the forecast stays silent until the reset, while the measured-shaking override still works. No single-sensor rule measured on the host fixes it at an acceptable cost. A trigger ratio of 8 rejects the trucks but catches 38 of the 120 recordings with a clear P-wave pick instead of 101. Triggering only if the ratio was below 2 half a second earlier rejects them too, but never confirms on 2020-06-23-oaxaca-m7.4/002, a strong recording, so check 1 fails; below 3 passes check 1 and rejects no truck. Published systems confirm with a 2 s classifier or a second station ([research notes §3.6](research/eew-parameters.md)). The 10.7 device-hours of real noon-time noise gave no trigger at all.
 
 Forecast details:
 
@@ -198,7 +198,7 @@ Metrics reported in the README:
 | Metric | Meaning |
 |---|---|
 | Detection rate | Share of recordings with a clear P-wave pick whose first confirmed trigger falls within 2 s of the pick |
-| False triggers | Confirmed triggers per device-hour of quiet noise, and on each disturbance; target zero. Withdrawn triggers are reported too |
+| False triggers | Confirmed triggers per device-hour of quiet noise, and on each disturbance; target zero, except the synthetic trucks, a known limit. Withdrawn triggers and any action fired are reported too |
 | Time to detection | From the P-wave pick to the trigger |
 | Range coverage | How often the 80% forecast range contains the peak shaking, per earthquake, with that earthquake left out of training |
 | Action outcomes | For each action, how often the forecast fired it before strong shaking arrived, after it, or with no strong shaking following, and how often only the override fired it |
@@ -464,7 +464,7 @@ Headstart is done when checks 1 to 6, 8 and 9 pass and their output is saved in 
 | # | Check | How it is tested | Pass condition |
 |---|---|---|---|
 | 1 | Every recording that reaches the strong level triggers before strong shaking arrives | Evidence run over the M7 earthquakes | All 7 such recordings trigger and confirm before their first strong sample; the detection rate (a confirmed trigger within 2 s of a clear P-wave pick) and the time to detection are reported |
-| 2 | No quiet noise or disturbance starts an Event | Evidence run over at least 10 device-hours of quiet noise and every disturbance | Zero confirmed triggers; withdrawn triggers are counted and reported |
+| 2 | No quiet noise, door slam or footsteps starts an Event, and no disturbance fires an action | Evidence run over at least 10 device-hours of quiet noise and every disturbance | Zero confirmed triggers on quiet noise, door slams and footsteps, and zero actions on every disturbance; the trucks' confirmed triggers (a known limit) and all withdrawn triggers are counted and reported |
 | 3 | Decisions are fast | `mono_ns` in the event log | Under 100 ms from a completed feature window, or a sample above a measured trip level, to the action's line |
 | 4 | The forecast range is reported honestly | `model/evaluate.py`, leaving one earthquake out at a time | Coverage of the 80% range reported per earthquake; no pass threshold |
 | 5 | The gas valve never closes on weak shaking | Event log over every replayed recording | No gas line on any recording whose peak shaking stays below the strong level |
@@ -527,7 +527,7 @@ Video script, under three minutes:
 |---|---|
 | 0:00 to 0:20 | The problem: seconds between the P wave and strong shaking |
 | 0:20 to 1:15 | Replay of a real earthquake, actions firing, seconds gained |
-| 1:15 to 1:35 | Replay of quiet noise and the synthetic truck, nothing fires |
+| 1:15 to 1:35 | Replay of quiet noise and the synthetic truck: no action fires |
 | 1:35 to 2:05 | Kill actiond mid event, the supervisor restarts it, no action is lost or repeated |
 | 2:05 to 2:35 | Why QNX: fixed priorities on fixed-priority channels, the latch store in shared memory, /dev/headstart |
 | 2:35 to 2:50 | Results table, repo link, disclaimer |

@@ -59,15 +59,15 @@ Range coverage on the earthquakes that reach strong shaking:
 
 False triggers on each synthetic disturbance (labelled synthetic, so in no rate):
 
-| Synthetic disturbance | Triggers | Confirmed | Withdrawn |
-|---|---|---|---|
-| synthetic/door-slam-100gal | 1 | 0 | 1 |
-| synthetic/door-slam-10gal | 1 | 0 | 1 |
-| synthetic/door-slam-40gal | 1 | 0 | 1 |
-| synthetic/footsteps-2gal | 1 | 0 | 1 |
-| synthetic/truck-10gal | 1 | 1 (known limit) | 0 |
-| synthetic/truck-2gal | 1 | 1 (known limit) | 0 |
-| synthetic/truck-5gal | 1 | 1 (known limit) | 0 |
+| Synthetic disturbance | Triggers | Confirmed | Withdrawn | Actions fired |
+|---|---|---|---|---|
+| synthetic/door-slam-100gal | 1 | 0 | 1 | 0 |
+| synthetic/door-slam-10gal | 1 | 0 | 1 | 0 |
+| synthetic/door-slam-40gal | 1 | 0 | 1 | 0 |
+| synthetic/footsteps-2gal | 1 | 0 | 1 | 0 |
+| synthetic/truck-10gal | 1 | 1 (known limit) | 0 | 0 |
+| synthetic/truck-2gal | 1 | 1 (known limit) | 0 | 0 |
+| synthetic/truck-5gal | 1 | 1 (known limit) | 0 | 0 |
 <!-- end of results -->
 
 ## Set up a Mac for QNX 8.0

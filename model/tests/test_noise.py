@@ -1,8 +1,9 @@
-"""Check 2 on the host (spec: Acceptance checks): no quiet noise or disturbance starts an Event.
+"""Check 2 on the host (spec: Acceptance checks): no quiet noise, door slam or footsteps starts an
+Event, and no disturbance fires an action.
 
-Replays every committed quiet-noise and disturbance replay file through detectd's C detector
-(model/noise_test.py). The synthetic trucks are a known limit: the trigger confirms a rumble
-that keeps building in its band (spec: Detection and forecast)."""
+Replays every committed quiet-noise and disturbance replay file through detectd's and actiond's
+C code (model/noise_test.py). The synthetic trucks' confirmed triggers are a known limit: the
+trigger confirms a rumble that keeps building in its band (spec: Detection and forecast)."""
 import os
 
 import pytest
@@ -32,14 +33,15 @@ def test_a_short_disturbance_has_its_trigger_withdrawn(tallies, name):
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="known limit: a 2-7 Hz rumble that keeps building passes the 0.5 s "
-                          "confirmation like a P wave")
+                   reason="known limit, reported by check 2: a 2-7 Hz rumble that keeps "
+                          "building passes the 0.5 s confirmation like a P wave")
 @pytest.mark.parametrize("name", ["truck-2gal", "truck-5gal", "truck-10gal"])
 def test_a_truck_starts_no_event(tallies, name):
     assert tallies[1][name].confirmed == 0
 
 
-def test_every_disturbance_is_counted_and_none_reaches_the_strong_level(tallies):
-    synthetic = tallies[1]
+def test_no_disturbance_fires_an_action_or_reaches_the_strong_level(tallies):
+    quiet, synthetic = tallies
     assert len(synthetic) == 7
-    assert [name for name, t in synthetic.items() if t.strong] == []
+    assert [name for name, t in synthetic.items() if t.fired or t.strong] == []
+    assert [t.recording for t in quiet if t.fired] == []

@@ -226,11 +226,11 @@ def results_text(results, rules, scores, quiet, synthetic):
                if counts[NOT_FIRED] else "")
             + f". False alarms on {counts[FALSE_ALARM]} of {len(known) - len(strong)} "
             "recordings without strong shaking |")
-    disturbances = ["| Synthetic disturbance | Triggers | Confirmed | Withdrawn |",
-                    "|---|---|---|---|"]
+    disturbances = ["| Synthetic disturbance | Triggers | Confirmed | Withdrawn | Actions fired |",
+                    "|---|---|---|---|---|"]
     disturbances += [f"| {t.recording} | {t.triggers} | {t.confirmed}"
                      + (" (known limit)" if is_truck(t) and t.confirmed else "")
-                     + f" | {t.withdrawn} |" for t in synthetic]
+                     + f" | {t.withdrawn} | {t.fired} |" for t in synthetic]
     per_strong = ["| Recording | Peak shaking | " + " | ".join(
         r.action.capitalize() for r in rules) + " |", "|---|---|" + "---|" * len(rules)]
     for r in sorted(strong, key=lambda r: (r.earthquake_id, r.recording_id)):
