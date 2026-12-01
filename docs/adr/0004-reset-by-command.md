@@ -2,6 +2,8 @@
 
 One reset command clears every latch and re-arms the trigger, and `run_demo` sends it before each replay.
 
+This decision is about Events. A withdrawn trigger never started one, so the trigger re-arms itself once that signal settles, with no reset involved.
+
 The automatic re-arm after 60 s of quiet is dropped, for four reasons:
 
 - No goal or check needed it.

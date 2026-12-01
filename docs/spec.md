@@ -36,7 +36,7 @@ Commercial systems already automate some of them: certified seismic gas valves, 
 
 Goals, in priority order:
 
-1. Detect the P wave on a single sensor stream, and never trigger on the quiet noise or disturbance recordings.
+1. Detect the P wave on a single sensor stream, and never confirm a trigger on the quiet noise or disturbance recordings.
 2. Forecast peak shaking at the site with a spread, updated as each feature window completes.
 3. Fire four actions (alarm, elevator recall, exit unlock, gas shutoff), each at its own probability threshold.
 4. Keep working when any one process except the supervisor crashes.
@@ -168,11 +168,13 @@ Three layers in detectd produce the decision input, all on the trusted path. The
 | Forecast | Log-linear regression of peak shaking on the features of each feature window, with coefficients in a generated header |
 | Advisor (stretch, in modeld) | Small 1D convolutional network on a two second window that outputs the probability that the signal is an earthquake and not noise. If it is absent or late, no decision changes |
 
-Trigger parameters, taken from the research defaults in [docs/research/eew-parameters.md](research/eew-parameters.md):
+Trigger parameters. The band, the windows and the ratios are the research defaults in [docs/research/eew-parameters.md](research/eew-parameters.md); the confirmation rule is Headstart's own:
 
 - Remove the mean, then apply a causal 0.5 to 10 Hz band-pass to the vertical axis.
 - Short window 0.5 s, long window 10 s. Trigger when the short-window mean absolute amplitude reaches 4 times the long-window one; detrigger at 2.
-- Confirm before the first forecast: the signal must stay above the noise floor for at least 0.2 s, and the ratio must stay at or above 2 for the first 0.5 s. A trigger that fails confirmation is withdrawn, and nothing forecast-driven has fired by then.
+- Confirm before the first forecast. For 0.5 s after the trigger, the band-passed signal must keep reaching a quarter of its own peak since the trigger, never staying below that level for more than 0.2 s. A trigger that fails is withdrawn before anything forecast-driven can fire, and the trigger re-arms once the ratio falls below 2. The rule looks at the signal, not the ratio, because the short-window average remembers the last 0.5 s: a burst shorter than about 0.3 s, such as a door slam, would otherwise keep the ratio high and pass. detectd sends no forecast until its trigger is confirmed: confirmation takes 16 samples (0.512 s at 31.25 Hz), and the first feature window ends at the same sample.
+- A reset re-arms the trigger from scratch, filters and averages included, because the next replay is a new recording whose resting level can differ. The trigger is blind for its 10 s warm-up after each reset, so every replay file starts at least 20 s before its earthquake (see Data).
+- Each average starts as the plain mean of the samples so far, so neither starts low while its window fills. Started from zero, the long average would still be a third low when the trigger arms, and the effective trigger ratio would be about 2.6 instead of 4.
 
 Forecast details:
 
@@ -193,8 +195,8 @@ Metrics reported in the README:
 
 | Metric | Meaning |
 |---|---|
-| Detection rate | Share of recordings with a clear P-wave pick that trigger |
-| False triggers | Triggers per device-hour of quiet noise, and on each disturbance; target zero |
+| Detection rate | Share of recordings with a clear P-wave pick whose first confirmed trigger falls within 2 s of the pick |
+| False triggers | Confirmed triggers per device-hour of quiet noise, and on each disturbance; target zero. Withdrawn triggers are reported too |
 | Time to detection | From the P-wave pick to the trigger |
 | Range coverage | How often the 80% forecast range contains the peak shaking, per earthquake, with that earthquake left out of training |
 | Action outcomes | For each action, how often it fired when strong shaking followed and when it did not |
@@ -259,7 +261,7 @@ Pipeline:
 1. `model/fetch_data.py` downloads the recordings around each earthquake in `model/earthquakes.csv`, rebuilding sample times from the device clock.
 2. `model/pick_p.py` marks an independent P-wave pick on each recording, for the time-to-detection metric only.
 3. `model/convert.py` writes each recording as a replay file for sensord, keeping every sample exactly as recorded ([ADR-0009](adr/0009-replay-samples-at-recorded-times.md)).
-4. `model/make_dataset.py` runs the C trigger, extracts the features of each feature window and writes the earthquake-level split.
+4. `model/make_dataset.py` runs the C trigger over each replay file, starts each recording's feature windows at its confirmed trigger, extracts the features and writes the earthquake-level split. (`model/scan_triggers.py` already runs the same C code, the host tool `src/detectd/trigger_scan.c`, to score the trigger against the P-wave picks.)
 5. `model/train_forecast.py` fits the forecast, and `model/export_c.py` writes `include/generated/forecast_coeffs.h`.
 6. `model/evaluate.py` produces the metrics and the results table.
 
@@ -294,10 +296,11 @@ The event log has one line per occurrence. The values below are illustrative, no
 ```text
 t=0.000   sensord  REPLAY    recording=2018-02-16-pinotepa-m7.2/006
 t=8.420   detectd  TRIGGER
-t=8.920   detectd  FORECAST  window=0.5 median_g=0.045 sigma=0.67
-t=8.921   actiond  FIRE      action=alarm cause=forecast p=0.34
-t=10.420  detectd  FORECAST  window=2 median_g=0.107 sigma=0.49
-t=10.421  actiond  FIRE      action=elevator cause=forecast p=0.58
+t=8.932   detectd  CONFIRMED
+t=8.932   detectd  FORECAST  window=0.5 median_g=0.045 sigma=0.67
+t=8.933   actiond  FIRE      action=alarm cause=forecast p=0.34
+t=10.436  detectd  FORECAST  window=2 median_g=0.107 sigma=0.49
+t=10.437  actiond  FIRE      action=elevator cause=forecast p=0.58
 t=20.810  detectd  STRONG    measured_g=0.085
 t=20.811  actiond  FIRE      action=exits cause=override measured_g=0.085
 ```
@@ -315,12 +318,13 @@ headstart/
   LICENSE                    Apache 2.0 (exists)
   README.md                  what it is, build and run, evidence table, results (exists, stub)
   GLOSSARY.md                domain terms (exists)
-  Makefile                   host tests (exists); QNX targets for x86_64 and aarch64le
+  Makefile                   host tests and tools (exist); QNX targets for x86_64 and aarch64le
   pyproject.toml, uv.lock    Python 3.12 environment for model/ (exists)
   src/
     common/                  replay_file.c and replay_file.h (exist), protocol.h, ipc.c, log.c
     sensord/                 replays a recording on absolute deadlines
-    detectd/                 trigger.c and trigger.h (exist), measured shaking, features, forecast
+    detectd/                 trigger.c, trigger.h and the host tool trigger_scan.c (exist),
+                             measured shaking, features, forecast
     actiond/                 policy, policy_config.h, latch store
     statusd/                 resource manager at /dev/headstart/status, reset devctl
     supervisor/              spawn, restart on death
@@ -328,11 +332,11 @@ headstart/
     modeld/                  stretch: neural detector under a CPU budget
   include/generated/         forecast_coeffs.h, committed, with a stub until the first export
   model/                     fetch_data.py, catalogue.py, common.py, earthquakes.csv,
-                             earthquakes_dropped.csv, pick_p.py, convert.py,
-                             replay_file.py (exist), make_dataset.py, train_forecast.py,
+                             earthquakes_dropped.csv, pick_p.py, convert.py, replay_file.py,
+                             scan_triggers.py (exist), make_dataset.py, train_forecast.py,
                              export_c.py, evaluate.py
-    tests/                   pytest (exists): replay files, converter; to come:
-                             earthquake-level split, Python and C parity
+    tests/                   pytest (exists): replay files, converter, the trigger on the
+                             committed recordings; to come: earthquake-level split, parity
   data/                      LICENSE (CC BY-SA 4.0) and replay/, the M7 replay files (exist);
                              raw downloads and cache/ stay untracked
   dashboard/                 index.html, bridge.py
@@ -447,8 +451,8 @@ Headstart is done when checks 1 to 6, 8 and 9 pass and their output is saved in 
 
 | # | Check | How it is tested | Pass condition |
 |---|---|---|---|
-| 1 | Every recording with a clear P-wave pick triggers | Evidence run over the M7 earthquakes | Every such recording triggers; time to detection is reported |
-| 2 | No quiet noise or disturbance triggers | Evidence run over at least 10 device-hours of quiet noise and every disturbance | Zero triggers |
+| 1 | Every recording that reaches the strong level triggers before strong shaking arrives | Evidence run over the M7 earthquakes | All 7 such recordings trigger and confirm before their first strong sample; the detection rate (a confirmed trigger within 2 s of a clear P-wave pick) and the time to detection are reported |
+| 2 | No quiet noise or disturbance starts an Event | Evidence run over at least 10 device-hours of quiet noise and every disturbance | Zero confirmed triggers; withdrawn triggers are counted and reported |
 | 3 | Decisions are fast | `mono_ns` in the event log | Under 100 ms from a completed feature window, or a sample above a measured trip level, to the action's line |
 | 4 | The forecast range is reported honestly | `model/evaluate.py`, leaving one earthquake out at a time | Coverage of the 80% range reported per earthquake; no pass threshold |
 | 5 | The gas valve never closes on weak shaking | Event log over every replayed recording | No gas line on any recording whose peak shaking stays below the strong level |

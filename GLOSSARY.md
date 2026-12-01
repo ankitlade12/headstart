@@ -53,8 +53,16 @@ _Avoid_: damaging shaking, S wave (the S wave can arrive without it)
 ## Detection and forecast
 
 **Trigger**:
-The moment Headstart decides that a P wave has arrived, which starts an **Event**.
+The moment Headstart decides that a P wave has arrived; once it passes **Confirmation**, it starts an **Event** at that moment.
 _Avoid_: detection, onset, pick
+
+**Confirmation**:
+The half second after a **Trigger** during which the shaking must keep going for the **Trigger** to stand.
+_Avoid_: verification, validation
+
+**Withdrawn trigger**:
+A **Trigger** whose shaking died away during **Confirmation**, such as a door slam's: it starts no **Event**, and the trigger re-arms itself once the signal settles.
+_Avoid_: false alarm (no **Action** is involved)
 
 **P-wave pick**:
 An estimate of the P-wave arrival made independently of the **Trigger**, used only to measure how quickly the **Trigger** fires.
@@ -99,7 +107,7 @@ The record that an **Action** has fired; it holds until the next **Reset**.
 _Avoid_: flag, state
 
 **Event**:
-The span from a **Trigger** to the next **Reset**, during which **Latches** hold.
+The span from a confirmed **Trigger** to the next **Reset**, during which **Latches** hold.
 _Avoid_: episode, incident, earthquake
 
 **Reset**:
