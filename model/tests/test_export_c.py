@@ -48,3 +48,12 @@ def test_every_number_in_the_model_file_reads_back_as_the_same_float32():
     assert features.f32(float(coef2[3])) == features.f32(0.123456789)
     sigma = next(line for line in lines if line.startswith("sigma_log10 ")).split()[1:]
     assert features.f32(float(sigma[1])) == features.f32(1.0 / 3.0)
+
+
+def test_a_model_whose_windows_do_not_strictly_ascend_is_refused():
+    # detectd refuses such a model at start (forecast_model_valid), so the exporter refuses it
+    # first.
+    bad = export_c.stub_model()
+    bad["window_s"] = [0.5, 1.0, 1.0, 3.0]
+    with pytest.raises(ValueError):
+        export_c.check_model(bad)

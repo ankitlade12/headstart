@@ -10,6 +10,66 @@ Headstart detects the first, weaker wave of an earthquake (the P wave) on a loca
 
 In progress for the QNX Global Hackathon (build week Nov 30 to Dec 4, 2026). The product spec is [docs/spec.md](docs/spec.md), its design decisions are in [docs/adr/](docs/adr/), and the domain terms are in [GLOSSARY.md](GLOSSARY.md).
 
+## Results
+
+Measured on the Mac by replaying the recorded samples through detectd's and actiond's own C code (`build/host/replay_scan`), each earthquake's recordings with a forecast trained on the other earthquakes only. Timing on QNX comes from the evidence run. Details: [docs/results.md](docs/results.md).
+
+<!-- results: written by model/evaluate.py -->
+| Metric | Result |
+|---|---|
+| Detection rate | 101 of 120 recordings with a clear P-wave pick (84%) have a confirmed trigger within 2 s of the pick; 9 have none, 9 come later and 1 earlier |
+| Time to detection | median +0.41 s after the pick, 60 within 0.5 s |
+| False triggers | quiet noise: 0 confirmed in 10.7 device-hours (0.00 per device-hour), 0 withdrawn; each synthetic disturbance below |
+| Range coverage (80% range, earthquake held out) | all earthquakes pooled: 0.5 s window 86/116, 1 s window 89/116, 2 s window 89/116, 3 s window 91/116; per earthquake below and in docs/results.md |
+| Alarm, probability threshold 0.30, trip level 0.085 g | the forecast fired it before strong shaking on 9 of 13 recordings that reach strong shaking; the override alone on 4. False alarms on 4 of 194 recordings without strong shaking |
+| Elevator, probability threshold 0.50, trip level 0.085 g | the forecast fired it before strong shaking on 9 of 13 recordings that reach strong shaking; the override alone on 4. False alarms on 0 of 194 recordings without strong shaking |
+| Exits, probability threshold 0.70, trip level 0.085 g | the forecast fired it before strong shaking on 6 of 13 recordings that reach strong shaking; the override alone on 7. False alarms on 0 of 194 recordings without strong shaking |
+| Gas, probability threshold 0.90, trip level 0.15 g | the forecast fired it before strong shaking on 1 of 13 recordings that reach strong shaking, after it on 1; the override alone on 6; not fired on 5 that stayed under its trip level. False alarms on 0 of 194 recordings without strong shaking |
+
+Seconds gained on each recording that reaches strong shaking, earthquake by earthquake ("override": the override fired it, so it gave no warning):
+
+| Recording | Peak shaking | Alarm | Elevator | Exits | Gas |
+|---|---|---|---|---|---|
+| 2018-02-16-pinotepa-m7.2/006 (M7.2) | 0.139 g | override | override | override | not fired |
+| 2020-01-05-reforma-de-pineda-m5.9/005 (M5.9) | 0.089 g | override | override | override | not fired |
+| 2020-01-05-reforma-de-pineda-m5.9/007 (M5.9) | 0.152 g | +11.9 s | +9.9 s | override | override |
+| 2020-01-15-san-juan-colorado-m5.0/004 (M5.0) | 0.183 g | +2.2 s | +2.2 s | +2.2 s | override |
+| 2020-01-17-ixtepec-m5.2/005 (M5.2) | 0.187 g | +1.8 s | +1.8 s | +0.3 s | -0.7 s |
+| 2020-06-23-oaxaca-m7.4/001 (M7.4) | 0.172 g | +6.5 s | +6.5 s | +5.0 s | override |
+| 2020-06-23-oaxaca-m7.4/002 (M7.4) | 0.112 g | override | override | override | not fired |
+| 2020-06-23-oaxaca-m7.4/005 (M7.4) | stops early | override | override | override | override |
+| 2020-06-23-oaxaca-m7.4/007 (M7.4) | stops early | +11.5 s | +11.5 s | override | override |
+| 2020-06-24-san-miguel-figueroa-m5.4/001 (M5.4) | 0.106 g | +1.9 s | +1.9 s | +0.8 s | not fired |
+| 2021-07-01-san-pedro-atoyac-m5.0/004 (M5.0) | 0.132 g | +2.8 s | +2.8 s | override | not fired |
+| 2021-09-08-acapulco-m7.0/011 (M7.0) | 0.454 g | +1.2 s | +0.2 s | +0.2 s | override |
+| 2021-09-08-acapulco-m7.0/014 (M7.0) | stops early | +2.3 s | +2.3 s | +1.8 s | +0.8 s |
+
+Range coverage on the earthquakes that reach strong shaking:
+
+| Earthquake | Labelled recordings | 0.5 s window | 1 s window | 2 s window | 3 s window |
+|---|---|---|---|---|---|
+| 2018-02-16-pinotepa-m7.2 (M7.2) | 5 | 0/5 | 0/5 | 0/5 | 0/5 |
+| 2020-01-05-reforma-de-pineda-m5.9 (M5.9) | 2 | 0/2 | 2/2 | 2/2 | 2/2 |
+| 2020-01-15-san-juan-colorado-m5.0 (M5.0) | 4 | 4/4 | 4/4 | 4/4 | 4/4 |
+| 2020-01-17-ixtepec-m5.2 (M5.2) | 3 | 2/3 | 3/3 | 2/3 | 2/3 |
+| 2020-06-23-oaxaca-m7.4 (M7.4) | 3 | 2/3 | 2/3 | 2/3 | 2/3 |
+| 2020-06-24-san-miguel-figueroa-m5.4 (M5.4) | 2 | 2/2 | 2/2 | 2/2 | 2/2 |
+| 2021-07-01-san-pedro-atoyac-m5.0 (M5.0) | 4 | 2/4 | 2/4 | 2/4 | 1/4 |
+| 2021-09-08-acapulco-m7.0 (M7.0) | 2 | 0/2 | 0/2 | 0/2 | 2/2 |
+
+False triggers on each synthetic disturbance (labelled synthetic, so in no rate):
+
+| Synthetic disturbance | Triggers | Confirmed | Withdrawn |
+|---|---|---|---|
+| synthetic/door-slam-100gal | 1 | 0 | 1 |
+| synthetic/door-slam-10gal | 1 | 0 | 1 |
+| synthetic/door-slam-40gal | 1 | 0 | 1 |
+| synthetic/footsteps-2gal | 1 | 0 | 1 |
+| synthetic/truck-10gal | 1 | 1 (known limit) | 0 |
+| synthetic/truck-2gal | 1 | 1 (known limit) | 0 |
+| synthetic/truck-5gal | 1 | 1 (known limit) | 0 |
+<!-- end of results -->
+
 ## Set up a Mac for QNX 8.0
 
 The QNX host tools do not run on macOS, so the build runs in an Ubuntu Docker container and the image boots in QEMU. A setup script walks you through the steps that need a person (license, Software Center, SDP, build container):

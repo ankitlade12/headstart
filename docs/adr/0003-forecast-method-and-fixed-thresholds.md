@@ -17,3 +17,7 @@ The probability thresholds (0.30, 0.50, 0.70, 0.90) are fixed, not tuned. Traini
 
 - Features start at the sample where the C trigger fires, so training sees exactly what detectd sees. The independent P-wave pick feeds only the time-to-detection metric.
 - The README reports, for each action, how often it fired with and without strong shaking, and the coverage of the forecast range as measured.
+
+## Update, 2026-12-01
+
+With the moderate earthquakes added to the data, 13 recordings from 8 earthquakes reach strong shaking instead of 7 from 3. That is still too few to tune thresholds on, so they stay fixed. The evaluation now holds out each of the 44 earthquakes in turn, M7 and moderate alike.

@@ -176,13 +176,13 @@ Trigger parameters. The band, the windows and the ratios are the research defaul
 - A reset re-arms the trigger from scratch, filters and averages included, because the next replay is a new recording whose resting level can differ. The trigger is blind for its 10 s warm-up after each reset, so every replay file starts at least 20 s before its earthquake (see Data).
 - Each average starts as the plain mean of the samples so far, so neither starts low while its window fills. Started from zero, the long average would still be a third low when the trigger arms, and the effective trigger ratio would be about 2.6 instead of 4.
 - Known limit: a withdrawn trigger re-arms only once the ratio falls below 2. If the first spike of a slowly growing P wave is withdrawn, the shaking that follows keeps the ratio above 2, and the trigger does not fire again for that earthquake. This happens on 1 of the 120 recordings with a clear P-wave pick: an M5.0, 113 km away, with less than 1 gal of shaking. Re-arming on a larger arrival would turn that miss into a late trigger rather than a caught one, so it would not raise the detection rate, and the rule stays.
-- Known limit: a rumble in the trigger's band that keeps building, such as the synthetic passing trucks, holds through the confirmation like a P wave, so it confirms a trigger and starts an Event: the host false trigger test (`model/noise_test.py`) confirms all three trucks. Nothing fires on them only because the forecast keeps the strong-shaking probability under the alarm's 0.30 (about 0.18 with the stub model). Until this is resolved, goal 1, check 2 and the demo's truck step are not met for the trucks. An Event lasts until a Reset, so after one the forecast stays silent until the reset, while the measured-shaking override still works. No single-sensor rule measured on the host fixes it at an acceptable cost. A trigger ratio of 8 rejects the trucks but catches 38 of the 120 recordings with a clear P-wave pick instead of 101. Triggering only if the ratio was below 2 half a second earlier rejects them too, but never confirms on 2020-06-23-oaxaca-m7.4/002, a strong recording, so check 1 fails; below 3 passes check 1 and rejects no truck. Published systems confirm with a 2 s classifier or a second station ([research notes §3.6](research/eew-parameters.md)). The 10.7 device-hours of real noon-time noise gave no trigger at all.
+- Known limit: a rumble in the trigger's band that keeps building, such as the synthetic passing trucks, holds through the confirmation like a P wave, so it confirms a trigger and starts an Event: the host false trigger test (`model/noise_test.py`) confirms all three trucks. Nothing fires on them only because the forecast keeps the strong-shaking probability under the alarm's 0.30 (about 0.004 with the trained model). Until this is resolved, goal 1, check 2 and the demo's truck step are not met for the trucks. An Event lasts until a Reset, so after one the forecast stays silent until the reset, while the measured-shaking override still works. No single-sensor rule measured on the host fixes it at an acceptable cost. A trigger ratio of 8 rejects the trucks but catches 38 of the 120 recordings with a clear P-wave pick instead of 101. Triggering only if the ratio was below 2 half a second earlier rejects them too, but never confirms on 2020-06-23-oaxaca-m7.4/002, a strong recording, so check 1 fails; below 3 passes check 1 and rejects no truck. Published systems confirm with a 2 s classifier or a second station ([research notes §3.6](research/eew-parameters.md)). The 10.7 device-hours of real noon-time noise gave no trigger at all.
 
 Forecast details:
 
-- **Target.** Peak shaking later in the same recording. Recordings that stop during shaking are left out of the labels, because their true peak is unknown.
+- **Target.** Peak shaking later in the same recording: the largest measured shaking from the trigger sample on. A recording that stops early is left out of the labels, because its peak shaking may be missing.
 - **Features.** A feature window starts at the trigger sample and ends 16, 31, 63 or 94 samples later (0.5, 1, 2 and 3 s at 31.25 Hz). For each window: the peak measured shaking (pa, g), the peak vertical velocity (pv, cm/s) and displacement (pd, cm), the period parameter τc = 2π·√(Σd²/Σv²) (s), and the cumulative absolute vertical acceleration (cav, cm/s). pa is horizontal, the quantity the forecast predicts, where the research notes' Pa is the vertical peak. The vertical acceleration, its velocity and its displacement are each high-passed at 0.075 Hz, each integral before its high-pass, not band-passed like the trigger's; the filters run on every sample, so they have settled when a trigger fires.
-- **Output.** For each feature window, a median of log10 peak shaking that is linear in the log10 of the five features, and a spread σ. A feature below its floor, about the sensor's noise, counts as the floor. σ is that window's error on the training data ([ADR-0003](adr/0003-forecast-method-and-fixed-thresholds.md)).
+- **Output.** For each feature window, a median of log10 peak shaking that is linear in the log10 of the five features, and a spread σ. A feature below its floor, about the sensor's noise, counts as the floor. The fit is ordinary least squares per window, and σ is that window's error on the training data: the standard deviation of its residuals, with the fitted coefficients' degrees of freedom taken out ([ADR-0003](adr/0003-forecast-method-and-fixed-thresholds.md)).
 - **Probability.** The strong-shaking probability is 1 − Φ((log10 S − μ)/σ), where S is the strong level, μ the median and Φ the standard normal distribution.
 - **Strong level.** 0.085 g (83 cm/s²) of measured shaking, fixed from the literature ([ADR-0002](adr/0002-strong-level-and-measured-trip-levels.md)).
 
@@ -201,12 +201,12 @@ Metrics reported in the README:
 | False triggers | Confirmed triggers per device-hour of quiet noise, and on each disturbance; target zero. Withdrawn triggers are reported too |
 | Time to detection | From the P-wave pick to the trigger |
 | Range coverage | How often the 80% forecast range contains the peak shaking, per earthquake, with that earthquake left out of training |
-| Action outcomes | For each action, how often it fired when strong shaking followed and when it did not |
+| Action outcomes | For each action, how often the forecast fired it before strong shaking arrived, after it, or with no strong shaking following, and how often only the override fired it |
 | Seconds gained | Per action, on each recording that reaches strong shaking; none for an action that the override fired |
 
 ## Action policy
 
-Each action fires when the strong-shaking probability passes its own probability threshold, and the threshold rises with the cost of a false alarm. The thresholds are fixed design choices, not tuned on the data ([ADR-0003](adr/0003-forecast-method-and-fixed-thresholds.md)). The measured-shaking override fires an action when measured shaking reaches its measured trip level ([ADR-0002](adr/0002-strong-level-and-measured-trip-levels.md)).
+Each action fires when the strong-shaking probability passes its own probability threshold, and the threshold rises with the cost of a false alarm. The thresholds are fixed design choices, not tuned on the data ([ADR-0003](adr/0003-forecast-method-and-fixed-thresholds.md)). The measured-shaking override fires an action when measured shaking reaches its measured trip level ([ADR-0002](adr/0002-strong-level-and-measured-trip-levels.md)). An action fires once, at whichever comes first.
 
 | Action | Cost of a false alarm | Probability threshold | Measured trip level |
 |---|---|---|---|
@@ -254,7 +254,7 @@ All earthquake data comes from the OpenEEW archive of raw accelerometer recordin
 | Set | Size | Use |
 |---|---|---|
 | M7 earthquakes | 3 earthquakes (2018 M7.2, 2020 M7.4, 2021 M7.0), 41 recordings, 7 of them reaching strong shaking. 40 are replay files: the other starts less than 20 s before its origin | Forecast evaluation, leaving one earthquake out at a time; the demo |
-| Moderate earthquakes | 45 earthquakes (M5.0 to M5.9, 2017 to 2022) with a legacy sensor online within 200 km and at least one clear P-wave pick: 183 recordings from the 10 nearest such sensors (3 earthquakes had more), 107 with a clear pick. `model/catalogue.py` builds them from USGS ComCat into `model/earthquakes.csv`; the 45 it left out are in `model/earthquakes_dropped.csv` with the reason | Forecast training only |
+| Moderate earthquakes | 45 earthquakes (M5.0 to M5.9, 2017 to 2022) with a legacy sensor online within 200 km and at least one clear P-wave pick: 183 recordings from the 10 nearest such sensors (3 earthquakes had more), 107 with a clear pick. 6 recordings from 5 of them reach strong shaking; on two of those the trigger fires before the catalogued origin, which only a device clock off by several seconds explains. `model/catalogue.py` builds them from USGS ComCat into `model/earthquakes.csv`; the 45 it left out are in `model/earthquakes_dropped.csv` with the reason | Forecast training, and evaluation with each earthquake held out in turn |
 | Quiet noise | 15 weekday hours from 18:00 UTC, midday in central Mexico, from 11 of the same sensors (2018 to 2022), each with no ComCat earthquake of M2.5 or more within 500 km: 10.7 device-hours with the trigger armed. `model/quiet_noise.py` fetches them, and `model/quiet_hours.csv` lists every candidate hour tried with the reason it was kept or left out | False trigger test |
 | Disturbances | Seven synthetic signals added to real quiet noise, labelled synthetic: door slams of 10, 40 and 100 gal (0.15 s of 5 Hz), passing trucks of 2, 5 and 10 gal (a 2 to 7 Hz rumble that builds for 5 s, holds for 5 s and fades for 5 s) and footsteps of 2 gal (30 s at 1.8 steps a second). The peak is vertical; the horizontal axes carry a fixed share of it | False trigger test |
 
@@ -263,9 +263,9 @@ Pipeline:
 1. `model/fetch_data.py` downloads the recordings around each earthquake in `model/earthquakes.csv`, rebuilding sample times from the device clock.
 2. `model/pick_p.py` marks an independent P-wave pick on each recording, for the time-to-detection metric only.
 3. `model/convert.py` writes each recording as a replay file for sensord, keeping every sample exactly as recorded ([ADR-0009](adr/0009-replay-samples-at-recorded-times.md)).
-4. `model/make_dataset.py` reads, for each replay file, the event lines of `build/host/replay_scan`: the confirmed trigger, each feature window's features and the peak measured shaking, all computed by detectd's own C code. It writes the earthquake-level split. (`model/scan_triggers.py` reads the same lines to score the trigger against the P-wave picks.)
+4. `model/make_dataset.py` reads, for each replay file, the event lines of `build/host/replay_scan`: the confirmed trigger, each feature window's features and the peak measured shaking, all computed by detectd's own C code. It writes `data/cache/dataset.csv`, one row per recording and feature window with its earthquake, for the earthquake-level split. A recording that stops early keeps its features but has no label. (`model/scan_triggers.py` reads the same lines to score the trigger against the P-wave picks.)
 5. `model/train_forecast.py` fits the forecast, and `model/export_c.py` writes `include/generated/forecast_coeffs.h`.
-6. `model/evaluate.py` produces the metrics and the results table.
+6. `model/evaluate.py` produces the metrics: it fits the forecast with each earthquake left out in turn, replays that earthquake's recordings with it through `build/host/replay_scan`, and writes `docs/results.md` and the results table in the README.
 7. `model/quiet_noise.py` fetches the quiet-noise hours, `model/disturbances.py` writes them and the disturbances as replay files, and `model/noise_test.py` runs the false trigger test on the host.
 
 Replay file format (written by `model/replay_file.py`, read by `src/common/replay_file.c`):
@@ -310,7 +310,7 @@ t=20.811  actiond  FIRE      action=exits cause=override measured_g=0.085
 
 Each line carries the replay time `t` in seconds from the start of the recording, and the guest's monotonic time in nanoseconds (`mono_ns`, left out above) for latency.
 
-On the target the lines are REPLAY (recording, samples, origin_t), ARMED, TRIGGER, CONFIRMED and WITHDRAWN (sample), FORECAST (window, median_g, sigma), STRONG (measured_g), FIRE (action, cause, and p or measured_g), RESET and the supervisor's restarts. `src/common/event_log.c` formats every line, `src/common/log.c` adds `mono_ns` and writes it ([ADR-0005](adr/0005-event-log-on-serial-port.md)), and `model/event_log.py` reads them. On the Mac, `build/host/replay_scan` writes detectd's lines for any replay file, without `mono_ns`, plus three that training needs: FEATURES (window, sample and the five features) with each FORECAST, then END and PEAK (the largest measured shaking of the recording).
+On the target the lines are REPLAY (recording, samples, origin_t), ARMED, TRIGGER, CONFIRMED and WITHDRAWN (sample), FORECAST (window, median_g, sigma), STRONG (measured_g), FIRE (action, cause, and p or measured_g), RESET and the supervisor's restarts. `src/common/event_log.c` formats every line, `src/common/log.c` adds `mono_ns` and writes it ([ADR-0005](adr/0005-event-log-on-serial-port.md)), and `model/event_log.py` reads them. On the Mac, `build/host/replay_scan` writes detectd's and actiond's lines for any replay file, without `mono_ns`, plus three that training needs: FEATURES (window, sample and the five features) with each FORECAST, then END and PEAK (the largest measured shaking of the recording, and once an Event has started, `event_peak_g`, the largest from its trigger sample on). `replay_scan --policy` prints the compiled policy as one POLICY line.
 
 Video rule: no third party logos or copyrighted music may appear, so record only this page and the terminal.
 
@@ -337,16 +337,17 @@ headstart/
     tools/                   replay_scan.c, the host replay tool, and forecast_model_file.c, the
                              text model it can load (exist); hsctl, the reset command
     modeld/                  stretch: the advisor's network under a CPU budget
-  include/generated/         forecast_coeffs.h (exists: the stub until the first training)
+  include/generated/         forecast_coeffs.h (exists: the trained forecast)
   model/                     fetch_data.py, catalogue.py, common.py, earthquakes.csv,
                              earthquakes_dropped.csv, pick_p.py, convert.py, replay_file.py,
                              scan_triggers.py, event_log.py, features.py, export_c.py,
                              forecast_model.json, quiet_noise.py, quiet_hours.csv,
-                             disturbances.py, noise_test.py (exist), make_dataset.py,
-                             train_forecast.py, evaluate.py
+                             disturbances.py, noise_test.py, make_dataset.py,
+                             train_forecast.py, evaluate.py (exist)
     tests/                   pytest (exists): replay files, converter, the trigger on the
                              committed recordings, Python and C parity, the exporter, the
-                             false trigger test; to come: earthquake-level split
+                             false trigger test, the dataset, the fit, the evaluation's
+                             measures, actiond's lines in the host replay
   data/                      LICENSE (CC BY-SA 4.0) and replay/: the M7 replay files, quiet/
                              and synthetic/ (exist); raw downloads and cache/ stay untracked
   dashboard/                 index.html, bridge.py
@@ -356,6 +357,7 @@ headstart/
                              test_*.c per C module
   docs/
     spec.md, adr/, research/ this spec, the decisions, the research notes (exist)
+    results.md               the evaluation's results, written by model/evaluate.py (exists)
     codelab/                 the tutorial
     evidence/                event logs from the evidence run
   .github/workflows/ci.yml   host and model tests on every push (exists)
@@ -478,7 +480,7 @@ Test layers:
 - **Target tests.** Evidence runs on QNX, with one event log per recording.
 - **Fault tests.** Process kills during a replay and, with the stretch, CPU starvation of modeld.
 
-Honesty rules for the results: report misses and false triggers, state that timing comes from an emulator, keep synthetic recordings out of the rates, and report strong-shaking results per earthquake, since only three earthquakes reach the strong level.
+Honesty rules for the results: report misses and false triggers, state that timing comes from an emulator, keep synthetic recordings out of the rates, and report strong-shaking results per earthquake, since only 13 recordings from 8 earthquakes reach the strong level, 7 of them from the three M7 earthquakes.
 
 ## Deliverables and submission checklist
 

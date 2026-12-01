@@ -91,28 +91,68 @@ def scan_earthquake(eq, raw):
     return results
 
 
+@dataclasses.dataclass
+class PickScores:
+    """How the confirmed triggers fall against the clear P-wave picks: the spec's detection rate
+    and time to detection."""
+    picked: int            # recordings with a clear pick
+    caught: int            # first confirmed trigger within CAUGHT_S of the pick
+    early: int
+    late: int
+    missed: int            # no confirmed trigger at or after the P search window
+    delays_s: list         # time to detection of each caught recording, seconds after the pick
+    before_window_on: int  # triggers, and confirmed ones, before the P search windows
+    before_window_confirmed: int
+    before_window_hours: float
+
+    @property
+    def median_s(self):
+        return statistics.median(self.delays_s) if self.delays_s else None
+
+    @property
+    def within_half_s(self):
+        return sum(1 for d in self.delays_s if abs(d) <= 0.5)
+
+
+def score_against_picks(results):
+    """The PickScores of every (pick, TriggerSummary) that scan_earthquake returned."""
+    picked = [(float(p["pick_s"]), s) for p, s in results if p["status"] == "ok"]
+    delays = [s.on_s - pick for pick, s in picked if s.on_s is not None]
+    return PickScores(
+        picked=len(picked), caught=sum(1 for d in delays if abs(d) <= CAUGHT_S),
+        early=sum(1 for d in delays if d < -CAUGHT_S),
+        late=sum(1 for d in delays if d > CAUGHT_S), missed=len(picked) - len(delays),
+        delays_s=[d for d in delays if abs(d) <= CAUGHT_S],
+        before_window_on=sum(s.before_window_on for _, s in results),
+        before_window_confirmed=sum(s.before_window_confirmed for _, s in results),
+        before_window_hours=sum(s.before_window_s for _, s in results) / 3600)
+
+
+def scan_all(earthquakes, raw):
+    """scan_earthquake over every earthquake whose P-wave picks exist."""
+    results = []
+    for eq in earthquakes:
+        if os.path.exists(os.path.join(raw, eq["earthquake_id"], "picks.csv")):
+            results += scan_earthquake(eq, raw)
+    return results
+
+
 def report(results):
     """Prints where the confirmed triggers fall against the picks, and the triggers before the
     P search windows."""
-    picked = [(float(p["pick_s"]), s) for p, s in results if p["status"] == "ok"]
-    delays = [s.on_s - pick for pick, s in picked if s.on_s is not None]
-    caught = [d for d in delays if abs(d) <= CAUGHT_S]
-    share = len(caught) / max(len(picked), 1)
-    print(f"recordings with a clear P-wave pick: {len(picked)}")
-    print(f"  caught (confirmed trigger within {CAUGHT_S:g} s of the pick): {len(caught)} "
-          f"({share:.0%})")
-    if caught:
-        print(f"    time to detection: median {statistics.median(caught):+.2f} s, range "
-              f"{min(caught):+.2f} to {max(caught):+.2f} s, within 0.5 s: "
-              f"{sum(1 for d in caught if abs(d) <= 0.5)}")
-    print(f"  early (more than {CAUGHT_S:g} s before the pick): "
-          f"{sum(1 for d in delays if d < -CAUGHT_S)}")
-    print(f"  late (more than {CAUGHT_S:g} s after the pick): "
-          f"{sum(1 for d in delays if d > CAUGHT_S)}")
-    print(f"  missed (no confirmed trigger): {len(picked) - len(delays)}")
-    hours = sum(s.before_window_s for _, s in results) / 3600
-    print(f"before the P search windows: {sum(s.before_window_on for _, s in results)} triggers, "
-          f"{sum(s.before_window_confirmed for _, s in results)} confirmed, in {hours:.1f} "
+    d = score_against_picks(results)
+    print(f"recordings with a clear P-wave pick: {d.picked}")
+    print(f"  caught (confirmed trigger within {CAUGHT_S:g} s of the pick): {d.caught} "
+          f"({d.caught / max(d.picked, 1):.0%})")
+    if d.delays_s:
+        print(f"    time to detection: median {d.median_s:+.2f} s, range "
+              f"{min(d.delays_s):+.2f} to {max(d.delays_s):+.2f} s, within 0.5 s: "
+              f"{d.within_half_s}")
+    print(f"  early (more than {CAUGHT_S:g} s before the pick): {d.early}")
+    print(f"  late (more than {CAUGHT_S:g} s after the pick): {d.late}")
+    print(f"  missed (no confirmed trigger): {d.missed}")
+    print(f"before the P search windows: {d.before_window_on} triggers, "
+          f"{d.before_window_confirmed} confirmed, in {d.before_window_hours:.1f} "
           "armed device-hours")
 
 
@@ -121,11 +161,7 @@ def main():
     ap.add_argument("--raw", default="data/raw")
     ap.add_argument("--earthquakes", default=os.path.join(HERE, "earthquakes.csv"))
     args = ap.parse_args()
-    results = []
-    for eq in common.read_csv(args.earthquakes):
-        if os.path.exists(os.path.join(args.raw, eq["earthquake_id"], "picks.csv")):
-            results += scan_earthquake(eq, args.raw)
-    report(results)
+    report(scan_all(common.read_csv(args.earthquakes), args.raw))
 
 
 if __name__ == "__main__":

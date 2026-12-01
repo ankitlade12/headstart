@@ -1,12 +1,12 @@
 """Python and C parity for measured shaking, the window features and the forecast (the agreed TDD
 seam): build/host/replay_scan runs detectd's C detector over every committed replay file, and
 model/features.py recomputes the same quantities from the same samples, with the trigger samples
-the C trigger chose."""
+the C trigger chose. The forecast runs twice: with the compiled header, which is what detectd
+uses, and with a random model, whose forecasts vary more widely."""
 import collections
 import glob
 import math
 import os
-import random
 
 import pytest
 
@@ -24,23 +24,6 @@ def close(c_value, py_value):
     return math.isclose(c_value, py_value, rel_tol=RELATIVE, abs_tol=1e-9)
 
 
-def random_model(seed):
-    rnd = random.Random(seed)
-    model = export_c.stub_model()
-    model["coef"] = [[rnd.uniform(-3, 1)] + [rnd.uniform(-1.5, 1.5) for _ in model["features"]]
-                     for _ in model["window_s"]]
-    model["sigma_log10"] = [rnd.uniform(0.2, 0.8) for _ in model["window_s"]]
-    return model
-
-
-@pytest.fixture(scope="module")
-def random_model_file(tmp_path_factory):
-    model = random_model(2026)
-    path = tmp_path_factory.mktemp("model") / "random.txt"
-    path.write_text(export_c.model_file_text(model))
-    return model, str(path)
-
-
 def expected_window_samples(lines_by_kind, n, rate_hz):
     """Where each feature window of each confirmed trigger ends, among the n samples."""
     trigger_samples = [e["sample"] for e in lines_by_kind["TRIGGER"]]
@@ -52,9 +35,13 @@ def expected_window_samples(lines_by_kind, n, rate_hz):
     return ends
 
 
+@pytest.mark.parametrize("which", ["compiled", "random"])
 @pytest.mark.parametrize("path", REPLAY_FILES, ids=lambda p: os.path.relpath(p, ROOT))
-def test_measured_shaking_features_and_forecasts_match(path, random_model_file):
-    model, model_path = random_model_file
+def test_measured_shaking_features_and_forecasts_match(path, which, random_model_file):
+    if which == "compiled":  # the committed header is what export_c writes for this file
+        model, model_path = export_c.read_model(export_c.MODEL_JSON), None
+    else:
+        model, model_path = random_model_file
     lines = event_log.replay(path, model_path)
     rec = replay_file.read(path)
     vertical = [float(x) for x in rec.samples[:, 0]]
@@ -67,6 +54,12 @@ def test_measured_shaking_features_and_forecasts_match(path, random_model_file):
     peak = lines_by_kind["PEAK"][0]
     assert close(peak["measured_g"], max(measured))
     assert peak["sample"] == measured.index(max(measured))
+    if lines_by_kind["CONFIRMED"]:  # the label: the largest from the Event's trigger sample on
+        confirmed = lines_by_kind["CONFIRMED"][0]["sample"]
+        start = max(e["sample"] for e in lines_by_kind["TRIGGER"] if e["sample"] <= confirmed)
+        assert close(peak["event_peak_g"], max(measured[start:]))
+    else:
+        assert "event_peak_g" not in peak
     # Every window of every confirmed trigger, and nothing else, has its features and forecast.
     feature_lines, forecast_lines = lines_by_kind["FEATURES"], lines_by_kind["FORECAST"]
     assert ([e["sample"] for e in feature_lines]

@@ -79,7 +79,8 @@ $(HOST_BUILD)/test_detector: tests/test_detector.c tests/noise.h tests/check.h \
 $(HOST_BUILD)/replay_scan: src/tools/replay_scan.c src/tools/forecast_model_file.c \
                            src/tools/forecast_model_file.h src/common/event_log.c \
                            src/common/event_log.h src/common/replay_file.c \
-                           src/common/replay_file.h src/actiond/policy_config.h \
+                           src/common/replay_file.h src/actiond/policy.c \
+                           src/actiond/policy.h src/actiond/policy_config.h \
                            $(DETECTOR_SRC) $(DETECTOR_HDR) | $(HOST_BUILD)
 	$(HOST_CC) $(HOST_CFLAGS) -Isrc -Iinclude -o $@ $(filter %.c,$^) -lm
 

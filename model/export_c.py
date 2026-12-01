@@ -58,7 +58,8 @@ def check_model(model):
     if not all(math.isfinite(v) for v in values):
         raise ValueError("the forecast model holds a value that is not finite")
     if not (all(v > 0 for v in model["feature_floor"]) and all(v > 0 for v in model["sigma_log10"])
-            and list(model["window_s"]) == sorted(model["window_s"]) and model["window_s"][0] > 0):
+            and all(a < b for a, b in zip(model["window_s"], model["window_s"][1:]))
+            and model["window_s"][0] > 0):
         raise ValueError("floors, spreads and windows must be positive, windows ascending")
 
 
