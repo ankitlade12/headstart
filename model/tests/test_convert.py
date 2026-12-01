@@ -70,3 +70,14 @@ def test_samples_out_of_order_or_repeated_are_kept_once_in_time_order():
     rec = convert.to_replay("x/1", t2[::-1], v2[::-1], ORIGIN, "xyz")
     assert len(rec.times) == len(t)
     assert np.all(np.diff(rec.times) > 0)
+
+
+def test_quiet_noise_keeps_its_longest_stretch_without_a_gap():
+    first = np.arange(0.0, 100.0, 0.032)
+    second = np.arange(101.0, 401.0, 0.032)  # after a 1 s gap: the longest stretch
+    t = 5000.0 + np.concatenate([first, second])
+    v = np.column_stack([np.arange(len(t)), np.zeros(len(t)), np.zeros(len(t))])
+    rec = convert.to_quiet_replay("quiet/x", t, v, "xyz")
+    assert rec.origin_unix == 0.0 and not rec.ends_early
+    assert rec.start_unix == t[len(first)] and len(rec.times) == len(second)
+    np.testing.assert_array_equal(rec.samples[:, 0], v[len(first):, 0])

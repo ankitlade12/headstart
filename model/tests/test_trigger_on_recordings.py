@@ -45,7 +45,7 @@ def test_2018_device_006_triggers_within_half_a_second_of_its_p_wave():
 
 
 def test_2020_device_015_never_triggers():
-    """The old trigger setting fired here 10 s before the earthquake, on background noise."""
+    """The old trigger setting fired here 10 s before the earthquake, on the noise before it."""
     assert event_log.first(scan("2020-06-23-oaxaca-m7.4/015"), "TRIGGER") is None
 
 
@@ -53,6 +53,8 @@ def test_check_1_every_strong_recording_is_confirmed_before_strong_shaking():
     strong = {}
     for path in sorted(glob.glob(os.path.join(REPLAY, "*", "*.hsr"))):
         rec = replay_file.read(path)
+        if rec.origin_unix == 0.0:
+            continue  # quiet noise and disturbances: no earthquake
         at = first_strong_s(rec)
         if at is not None:
             strong[rec.recording_id] = at

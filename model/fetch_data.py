@@ -17,14 +17,17 @@ The download logic is the tested fetch_window.py from docs/research/openeew-data
 Recordings: Grillo / OpenEEW, CC BY-SA 4.0.
 """
 import argparse
+import csv
 import datetime as dt
 import http.client
+import io
 import json
 import math
 import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,6 +36,7 @@ sys.path.append(HERE)  # python -I leaves the script's folder off sys.path; add 
 import common  # noqa: E402
 
 BUCKET = "https://grillo-openeew.s3.amazonaws.com/"
+COMCAT = "https://earthquake.usgs.gov/fdsnws/event/1/query"
 ATTEMPTS = 5  # a long run makes ~1000 requests; S3 resets the odd connection
 PRE_S, POST_S = 60.0, 240.0  # the window fetched around each origin
 
@@ -58,6 +62,19 @@ def get_url(url):
             if attempt == ATTEMPTS - 1:
                 raise
         time.sleep(2 ** attempt)
+
+
+def comcat(query):
+    """The rows USGS ComCat lists for a query (a dict of its parameters, format csv)."""
+    body = get_url(f"{COMCAT}?{urllib.parse.urlencode(query)}")
+    if body is None:
+        raise SystemExit("USGS ComCat did not answer")
+    return list(csv.DictReader(io.StringIO(body)))
+
+
+def devices_at(meta, t):
+    """The device metadata rows whose location is valid at unix time t."""
+    return [d for d in meta if d["effective_from"] <= t <= d["effective_to"]]
 
 
 def km(lat1, lon1, lat2, lon2):
@@ -127,8 +144,7 @@ def fetch_earthquake(eq, out, nearest, pre, post, max_km=None, meta=None):
     country = eq["country"]
     if meta is None:
         meta = device_metadata(country)
-    # Keep the rows whose location is valid at the origin.
-    at_origin = [d for d in meta if d["effective_from"] <= t <= d["effective_to"]]
+    at_origin = devices_at(meta, t)
     at_origin.sort(key=lambda d: km(lat, lon, d["latitude"], d["longitude"]))
     if max_km is not None:
         at_origin = [d for d in at_origin if km(lat, lon, d["latitude"], d["longitude"]) <= max_km]
@@ -139,9 +155,7 @@ def fetch_earthquake(eq, out, nearest, pre, post, max_km=None, meta=None):
         samples, sr = device_samples(country, d["device_id"], t0, t1)
         if samples is None:
             continue  # device offline at that time: try the next nearest
-        common.write_atomically(
-            common.raw_recording_path(out, eq["earthquake_id"], d["device_id"]),
-            "t_unix,x,y,z\n" + "".join(f"{s[0]:.3f},{s[1]},{s[2]},{s[3]}\n" for s in samples))
+        common.write_raw_recording(out, eq["earthquake_id"], d["device_id"], samples)
         dist = km(lat, lon, d["latitude"], d["longitude"])
         rows.append({"device_id": d["device_id"], "distance_km": f"{dist:.1f}",
                      "vertical_axis": d["vertical_axis"],

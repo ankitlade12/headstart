@@ -4,9 +4,9 @@ International License (CC BY-SA 4.0): https://creativecommons.org/licenses/by-sa
 They are NOT covered by the Apache License 2.0 that applies to the rest of this repository.
 
 Source and attribution
-  Earthquake recordings from the OpenEEW project by Grillo, published in the OpenEEW dataset
-  (https://registry.opendata.aws/grillo-openeew/, https://github.com/openeew/openeew) under
-  CC BY-SA 4.0.
+  Earthquake and quiet-noise recordings from the OpenEEW project by Grillo, published in the
+  OpenEEW dataset (https://registry.opendata.aws/grillo-openeew/,
+  https://github.com/openeew/openeew) under CC BY-SA 4.0.
 
 Changes made to the source data
   - Selected the time windows around three earthquakes (2018-02-16 M7.2, 2020-06-23 M7.4 and
@@ -19,6 +19,14 @@ Changes made to the source data
   - Reordered the axes with the vertical axis first and stored each sample with its time as
     little-endian float32 values in gal, in the replay format described in
     model/replay_file.py.
+  - quiet/: selected 15 weekday hours from 18:00 UTC (midday in central Mexico) on 11 Mexican
+    devices between 2018 and 2022, each with no earthquake of magnitude 2.5 or more in the
+    USGS ComCat catalogue within 500 km from 30 minutes before the hour to its end. Each
+    keeps its longest stretch without a gap longer than 0.5 s, every sample as recorded, in
+    the same replay format (model/quiet_hours.csv lists every hour tried).
+  - synthetic/: added a synthetic signal (a door slam, a passing truck or footsteps, with the
+    peak its name states) to the first 120 s of a quiet/ recording, from 60 s on. The signals
+    are made up, not recorded; each file says synthetic in its folder and its recording id.
 
 No warranties are given. These adapted recordings are shared under the same license,
 CC BY-SA 4.0.

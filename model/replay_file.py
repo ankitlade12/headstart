@@ -16,7 +16,8 @@ Header:
         24     8  earthquake origin, unix seconds (float64; 0 when there is no earthquake)
         32     4  axis names in stored order, vertical first, NUL-padded (b"xyz\\0")
         36     4  units, NUL-padded (b"gal\\0")
-        40    64  recording id, ASCII, NUL-padded (earthquake_id/device_id)
+        40    64  recording id, ASCII, NUL-padded (earthquake_id/device_id, quiet/<hour> or
+                  synthetic/<name>)
 
 Row:
     offset  size  field

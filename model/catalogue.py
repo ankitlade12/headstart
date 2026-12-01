@@ -11,12 +11,10 @@ Usage: uv run python -I model/catalogue.py [--max-km 200] [--nearest 10] [--raw 
 """
 import argparse
 import csv
-import io
 import os
 import re
 import sys
 import unicodedata
-import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(HERE)  # python -I leaves the script's folder off sys.path; add it last
@@ -25,7 +23,6 @@ import common  # noqa: E402
 import fetch_data  # noqa: E402
 import pick_p  # noqa: E402
 
-COMCAT = "https://earthquake.usgs.gov/fdsnws/event/1/query"
 QUERY = {
     "format": "csv", "eventtype": "earthquake", "orderby": "time-asc",
     "starttime": "2017-12-01", "endtime": "2022-06-16",  # while the legacy archive recorded
@@ -38,10 +35,7 @@ FIELDS = ["earthquake_id", "usgs_id", "country", "origin_utc", "lat", "lon", "de
 
 def comcat_earthquakes():
     """The candidate earthquakes from USGS ComCat, oldest first."""
-    body = fetch_data.get_url(f"{COMCAT}?{urllib.parse.urlencode(QUERY)}")
-    if body is None:
-        raise SystemExit("USGS ComCat returned no catalogue")
-    return list(csv.DictReader(io.StringIO(body)))
+    return fetch_data.comcat(QUERY)
 
 
 def append_row(path, fields, row):
@@ -95,7 +89,7 @@ def main():
         taken.add(eq["earthquake_id"])
         t = common.origin_unix(eq)
         online = [fetch_data.km(float(eq["lat"]), float(eq["lon"]), d["latitude"], d["longitude"])
-                  for d in devices if d["effective_from"] <= t <= d["effective_to"]]
+                  for d in fetch_data.devices_at(devices, t)]
         if not online or min(online) > args.max_km:
             reason = f"no legacy device online within {args.max_km:g} km"
         else:

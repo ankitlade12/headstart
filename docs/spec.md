@@ -175,7 +175,8 @@ Trigger parameters. The band, the windows and the ratios are the research defaul
 - Confirm before the first forecast. For 0.5 s after the trigger, the band-passed signal must keep reaching a quarter of its own peak since the trigger, never staying below that level for more than 0.2 s. A trigger that fails is withdrawn before anything forecast-driven can fire, and the trigger re-arms once the ratio falls below 2. The rule looks at the signal, not the ratio, because the short-window average remembers the last 0.5 s: a burst shorter than about 0.3 s, such as a door slam, would otherwise keep the ratio high and pass. detectd sends no forecast until its trigger is confirmed: confirmation takes 16 samples (0.512 s at 31.25 Hz), and the first feature window ends at the same sample. detectd refuses a forecast model whose first window would end sooner.
 - A reset re-arms the trigger from scratch, filters and averages included, because the next replay is a new recording whose resting level can differ. The trigger is blind for its 10 s warm-up after each reset, so every replay file starts at least 20 s before its earthquake (see Data).
 - Each average starts as the plain mean of the samples so far, so neither starts low while its window fills. Started from zero, the long average would still be a third low when the trigger arms, and the effective trigger ratio would be about 2.6 instead of 4.
-- Known limit: a withdrawn trigger re-arms only once the ratio falls below 2. If the first spike of a slowly growing P wave is withdrawn, the shaking that follows keeps the ratio above 2, and the trigger does not fire again for that earthquake. This happens on 1 of the 120 recordings with a clear P-wave pick: an M5.0, 113 km away, with less than 1 gal of shaking. Re-arming on a larger arrival would turn that miss into a late trigger rather than a caught one, and would give a growing truck rumble more chances to confirm, so the rule stays until the quiet-noise and disturbance tests measure that trade-off.
+- Known limit: a withdrawn trigger re-arms only once the ratio falls below 2. If the first spike of a slowly growing P wave is withdrawn, the shaking that follows keeps the ratio above 2, and the trigger does not fire again for that earthquake. This happens on 1 of the 120 recordings with a clear P-wave pick: an M5.0, 113 km away, with less than 1 gal of shaking. Re-arming on a larger arrival would turn that miss into a late trigger rather than a caught one, so it would not raise the detection rate, and the rule stays.
+- Known limit: a rumble in the trigger's band that keeps building, such as the synthetic passing trucks, holds through the confirmation like a P wave, so it confirms a trigger and starts an Event: the host false trigger test (`model/noise_test.py`) confirms all three trucks. Nothing fires on them only because the forecast keeps the strong-shaking probability under the alarm's 0.30 (about 0.18 with the stub model). Until this is resolved, goal 1, check 2 and the demo's truck step are not met for the trucks. An Event lasts until a Reset, so after one the forecast stays silent until the reset, while the measured-shaking override still works. No single-sensor rule measured on the host fixes it at an acceptable cost. A trigger ratio of 8 rejects the trucks but catches 38 of the 120 recordings with a clear P-wave pick instead of 101. Triggering only if the ratio was below 2 half a second earlier rejects them too, but never confirms on 2020-06-23-oaxaca-m7.4/002, a strong recording, so check 1 fails; below 3 passes check 1 and rejects no truck. Published systems confirm with a 2 s classifier or a second station ([research notes §3.6](research/eew-parameters.md)). The 10.7 device-hours of real noon-time noise gave no trigger at all.
 
 Forecast details:
 
@@ -252,10 +253,10 @@ All earthquake data comes from the OpenEEW archive of raw accelerometer recordin
 
 | Set | Size | Use |
 |---|---|---|
-| M7 earthquakes | 3 earthquakes (2018 M7.2, 2020 M7.4, 2021 M7.0), 41 recordings, 7 of them reaching strong shaking | Forecast evaluation, leaving one earthquake out at a time; the demo |
+| M7 earthquakes | 3 earthquakes (2018 M7.2, 2020 M7.4, 2021 M7.0), 41 recordings, 7 of them reaching strong shaking. 40 are replay files: the other starts less than 20 s before its origin | Forecast evaluation, leaving one earthquake out at a time; the demo |
 | Moderate earthquakes | 45 earthquakes (M5.0 to M5.9, 2017 to 2022) with a legacy sensor online within 200 km and at least one clear P-wave pick: 183 recordings from the 10 nearest such sensors (3 earthquakes had more), 107 with a clear pick. `model/catalogue.py` builds them from USGS ComCat into `model/earthquakes.csv`; the 45 it left out are in `model/earthquakes_dropped.csv` with the reason | Forecast training only |
-| Quiet noise | At least 10 device-hours from the same sensors, with no catalogued earthquake | False trigger test |
-| Disturbances | Synthetic truck and door-slam signals, each with its stated peak, labelled synthetic | False trigger test |
+| Quiet noise | 15 weekday hours from 18:00 UTC, midday in central Mexico, from 11 of the same sensors (2018 to 2022), each with no ComCat earthquake of M2.5 or more within 500 km: 10.7 device-hours with the trigger armed. `model/quiet_noise.py` fetches them, and `model/quiet_hours.csv` lists every candidate hour tried with the reason it was kept or left out | False trigger test |
+| Disturbances | Seven synthetic signals added to real quiet noise, labelled synthetic: door slams of 10, 40 and 100 gal (0.15 s of 5 Hz), passing trucks of 2, 5 and 10 gal (a 2 to 7 Hz rumble that builds for 5 s, holds for 5 s and fades for 5 s) and footsteps of 2 gal (30 s at 1.8 steps a second). The peak is vertical; the horizontal axes carry a fixed share of it | False trigger test |
 
 Pipeline:
 
@@ -265,18 +266,19 @@ Pipeline:
 4. `model/make_dataset.py` reads, for each replay file, the event lines of `build/host/replay_scan`: the confirmed trigger, each feature window's features and the peak measured shaking, all computed by detectd's own C code. It writes the earthquake-level split. (`model/scan_triggers.py` reads the same lines to score the trigger against the P-wave picks.)
 5. `model/train_forecast.py` fits the forecast, and `model/export_c.py` writes `include/generated/forecast_coeffs.h`.
 6. `model/evaluate.py` produces the metrics and the results table.
+7. `model/quiet_noise.py` fetches the quiet-noise hours, `model/disturbances.py` writes them and the disturbances as replay files, and `model/noise_test.py` runs the false trigger test on the host.
 
 Replay file format (written by `model/replay_file.py`, read by `src/common/replay_file.c`):
 
 - **Header.** Magic `HSR1`, format version, the sensor's nominal sample rate, sample count, the time of the first sample, the earthquake's origin, axis order with the vertical axis first, units (gal), recording id, and a flag for a recording that ends early (before the fetched window ends), whose peak shaking may be missing.
 - **Rows.** Four little-endian float32 values: the sample's time in seconds after the first sample, then the vertical and the two horizontal axes. Times start at 0 and strictly increase, and every value is finite.
-- **Times.** Every sample keeps its value and its device-clock time; nothing is resampled. A gap longer than 0.5 s splits a recording, and the replay file keeps the stretch that holds the origin. A replay file starts at least 20 s before its earthquake's origin (most start 60 s before), so the trigger has warmed up before any wave arrives; a recording that cannot is skipped.
+- **Times.** Every sample keeps its value and its device-clock time; nothing is resampled. A gap longer than 0.5 s splits a recording, and the replay file keeps the stretch that holds the origin (for quiet noise, the longest stretch). A replay file starts at least 20 s before its earthquake's origin (most start 60 s before), so the trigger has warmed up before any wave arrives; a recording that cannot is skipped.
 
 Rules:
 
 - Keep every sample as recorded, at its time rebuilt from the device clock: never resample, and do not trust the header's sample rate alone.
 - The replay files for the demo, the evidence run and the tests are committed in `data/` under CC BY-SA 4.0. They carry credit to Grillo and OpenEEW, a link to the license and a note of the changes. The README says `data/` is not Apache 2.0, and raw downloads stay untracked.
-- Label every synthetic recording as synthetic, in the file name and in the results.
+- Label every synthetic recording as synthetic: it lives in `data/replay/synthetic/`, its recording id starts with `synthetic/`, and the results name it so.
 
 ## Dashboard
 
@@ -339,13 +341,14 @@ headstart/
   model/                     fetch_data.py, catalogue.py, common.py, earthquakes.csv,
                              earthquakes_dropped.csv, pick_p.py, convert.py, replay_file.py,
                              scan_triggers.py, event_log.py, features.py, export_c.py,
-                             forecast_model.json (exist), make_dataset.py, train_forecast.py,
-                             evaluate.py
+                             forecast_model.json, quiet_noise.py, quiet_hours.csv,
+                             disturbances.py, noise_test.py (exist), make_dataset.py,
+                             train_forecast.py, evaluate.py
     tests/                   pytest (exists): replay files, converter, the trigger on the
-                             committed recordings, Python and C parity, the exporter; to
-                             come: earthquake-level split
-  data/                      LICENSE (CC BY-SA 4.0) and replay/, the M7 replay files (exist);
-                             raw downloads and cache/ stay untracked
+                             committed recordings, Python and C parity, the exporter, the
+                             false trigger test; to come: earthquake-level split
+  data/                      LICENSE (CC BY-SA 4.0) and replay/: the M7 replay files, quiet/
+                             and synthetic/ (exist); raw downloads and cache/ stay untracked
   dashboard/                 index.html, bridge.py
   image/                     mkqnximage options and snippets, run_demo (runs on the guest)
   scripts/                   setup-mac.sh (exists), build.sh, boot.sh, evidence.sh

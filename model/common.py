@@ -5,16 +5,23 @@ import io
 import os
 
 
-def raw_recording_path(raw, earthquake_id, device_id):
-    """Where model/fetch_data.py keeps one fetched recording: t_unix,x,y,z in gal."""
-    return os.path.join(raw, earthquake_id, device_id + ".csv")
+def raw_recording_path(raw, folder, name):
+    """Where a fetched recording is kept: RAW/<earthquake_id>/<device_id>.csv for an earthquake,
+    RAW/quiet/<hour>.csv for quiet noise; t_unix,x,y,z in gal."""
+    return os.path.join(raw, folder, name + ".csv")
 
 
-def read_raw_recording(raw, earthquake_id, device_id):
+def write_raw_recording(raw, folder, name, samples):
+    """Writes (t_unix, x, y, z) samples, in gal as recorded, where read_raw_recording finds them."""
+    write_atomically(raw_recording_path(raw, folder, name),
+                     "t_unix,x,y,z\n" + "".join(f"{s[0]:.3f},{s[1]},{s[2]},{s[3]}\n"
+                                                for s in samples))
+
+
+def read_raw_recording(raw, folder, name):
     """One fetched recording as a numpy structured array with t_unix, x, y and z columns."""
     import numpy as np  # here, so that model/fetch_data.py stays standard-library only
-    return np.genfromtxt(raw_recording_path(raw, earthquake_id, device_id),
-                         delimiter=",", names=True)
+    return np.genfromtxt(raw_recording_path(raw, folder, name), delimiter=",", names=True)
 
 
 def origin_unix(earthquake):

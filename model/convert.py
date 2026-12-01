@@ -38,26 +38,32 @@ REPLAY_ROOTS = (PUBLISHED_ROOT, TRAINING_ROOT)
 PUBLISHED_MIN_MAGNITUDE = 7.0
 
 
-def stretch_holding(t, origin):
-    """(start, end) indices of the stretch without a long gap that holds the origin, or else
-    the first one that starts after it, or else the last one."""
-    breaks = np.flatnonzero(np.diff(t) > MAX_GAP_S) + 1
-    starts = np.concatenate([[0], breaks])
-    ends = np.concatenate([breaks, [len(t)]])
-    for s, e in zip(starts, ends):
-        if t[e - 1] >= origin:
-            return s, e
-    return starts[-1], ends[-1]
-
-
-def to_replay(recording_id, t_unix, values, origin_unix, axes):
-    """A Recording with every kept sample as recorded, or None if it starts too late."""
+def in_time_order(t_unix, values):
+    """The samples sorted by time, a repeated time keeping its first sample."""
     t = np.asarray(t_unix, dtype=float)
     v = np.asarray(values, dtype=float).reshape(-1, 3)
     order = np.argsort(t, kind="stable")
     t, v = t[order], v[order]
-    keep = np.concatenate([[True], np.diff(t) > 0])  # a repeated time keeps its first sample
-    t, v = t[keep], v[keep]
+    keep = np.concatenate([[True], np.diff(t) > 0])
+    return t[keep], v[keep]
+
+
+def stretches(t):
+    """(start, end) indices of each stretch without a gap longer than MAX_GAP_S, in order."""
+    breaks = np.flatnonzero(np.diff(t) > MAX_GAP_S) + 1
+    return list(zip(np.concatenate([[0], breaks]), np.concatenate([breaks, [len(t)]])))
+
+
+def stretch_holding(t, origin):
+    """(start, end) indices of the stretch without a long gap that holds the origin, or else
+    the first one that starts after it, or else the last one."""
+    spans = stretches(t)
+    return next(((s, e) for s, e in spans if t[e - 1] >= origin), spans[-1])
+
+
+def to_replay(recording_id, t_unix, values, origin_unix, axes):
+    """A Recording with every kept sample as recorded, or None if it starts too late."""
+    t, v = in_time_order(t_unix, values)
     s, e = stretch_holding(t, origin_unix)
     t, v = t[s:e], v[s:e]
     if t[0] > origin_unix - MIN_LEAD_S:
@@ -67,6 +73,17 @@ def to_replay(recording_id, t_unix, values, origin_unix, axes):
         origin_unix=origin_unix, axes=axes,
         ends_early=bool(t[-1] < origin_unix + fetch_data.POST_S - END_MARGIN_S),
         times=t - t[0], samples=v)
+
+
+def to_quiet_replay(recording_id, t_unix, values, axes):
+    """A Recording of quiet noise (no earthquake): the longest stretch without a long gap, every
+    sample as recorded."""
+    t, v = in_time_order(t_unix, values)
+    s, e = max(stretches(t), key=lambda span: span[1] - span[0])
+    t, v = t[s:e], v[s:e]
+    return replay_file.Recording(
+        recording_id=recording_id, nominal_rate_hz=NOMINAL_RATE_HZ, start_unix=float(t[0]),
+        origin_unix=0.0, axes=axes, ends_early=False, times=t - t[0], samples=v)
 
 
 def convert_recording(eq, dev, raw):
@@ -79,6 +96,14 @@ def convert_recording(eq, dev, raw):
 
 def replay_path(root, recording_id):
     return os.path.join(root, recording_id + ".hsr")
+
+
+def write_replay(root, rec):
+    """Writes a Recording as its replay file under root; returns the path."""
+    path = replay_path(root, rec.recording_id)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    common.write_atomically(path, replay_file.encode(rec))
+    return path
 
 
 def main():
@@ -100,9 +125,7 @@ def main():
                 print(f"skipped {eq['earthquake_id']}/{dev['device_id']}: it starts less than "
                       f"{MIN_LEAD_S:g} s before the origin")
                 continue
-            path = replay_path(root, rec.recording_id)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            common.write_atomically(path, replay_file.encode(rec))
+            write_replay(root, rec)
             written += 1
             early += rec.ends_early
             published += root == PUBLISHED_ROOT
