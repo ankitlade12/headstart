@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "check.h"
+#include "noise.h"
 #include "detectd/trigger.h"
 
 #define MAX_SAMPLES 18750 /* 600 s at 31.25 Hz */
@@ -12,16 +13,6 @@
 static const float RATE_HZ = 31.25f; /* the legacy OpenEEW sensors */
 static const float GRAVITY = 980.0f; /* cm/s^2 offset on a vertical axis */
 static const float TWO_PI = 6.2831853f;
-
-/* Deterministic white noise in [-1, 1). Each test seeds its own, so tests do not depend on the
- * order they run in. */
-static uint32_t rng;
-static float noise(void) {
-    rng ^= rng << 13;
-    rng ^= rng >> 17;
-    rng ^= rng << 5;
-    return (float)(rng >> 8) / 8388608.0f - 1.0f;
-}
 
 /* A stretch of samples is built into this buffer, then fed. Each builder appends at `at` and
  * returns the new end. */
@@ -78,8 +69,6 @@ static tally feed(trigger *t, int n) {
     }
     return s;
 }
-
-static void seed_noise(uint32_t seed) { rng = seed ? seed : 1u; }
 
 /* A trigger with the spec's settings. */
 static trigger fresh_trigger(void) {

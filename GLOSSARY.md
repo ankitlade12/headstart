@@ -38,6 +38,10 @@ _Avoid_: test event
 The larger of the two horizontal accelerations at a sample, after each axis's resting offset is removed.
 _Avoid_: PGA (for a single sample), acceleration
 
+**Resting offset**:
+What an axis reads when nothing shakes it; **Measured shaking** is the reading less this offset.
+_Avoid_: bias, baseline, DC
+
 **Peak shaking**:
 The largest **Measured shaking** in a **Recording**: the quantity the **Forecast** predicts.
 _Avoid_: PGA, the truth, true peak

@@ -164,7 +164,7 @@ Three layers in detectd produce the decision input, all on the trusted path. The
 | Layer | Method |
 |---|---|
 | Trigger | Ratio of a short-window to a long-window average of the band-passed vertical axis (STA/LTA), confirmed only if the signal holds |
-| Measured shaking | The larger horizontal acceleration on every sample, with each axis's resting offset removed |
+| Measured shaking | The larger horizontal acceleration on every sample, with each axis's resting offset removed. The resting offset is the axis's running mean with a 10 s time constant, an exponential mean that weighs each new sample 1/313 at 31.25 Hz (the plain mean while the first 10 s fill); it is held from a trigger until that trigger is withdrawn, and through an Event, so the shaking cannot drag it |
 | Forecast | Log-linear regression of peak shaking on the features of each feature window, with coefficients in a generated header |
 | Advisor (stretch, in modeld) | Small 1D convolutional network on a two second window that outputs the probability that the signal is an earthquake and not noise. If it is absent or late, no decision changes |
 
@@ -172,7 +172,7 @@ Trigger parameters. The band, the windows and the ratios are the research defaul
 
 - Remove the mean, then apply a causal 0.5 to 10 Hz band-pass to the vertical axis.
 - Short window 0.5 s, long window 10 s. Trigger when the short-window mean absolute amplitude reaches 4 times the long-window one; detrigger at 2.
-- Confirm before the first forecast. For 0.5 s after the trigger, the band-passed signal must keep reaching a quarter of its own peak since the trigger, never staying below that level for more than 0.2 s. A trigger that fails is withdrawn before anything forecast-driven can fire, and the trigger re-arms once the ratio falls below 2. The rule looks at the signal, not the ratio, because the short-window average remembers the last 0.5 s: a burst shorter than about 0.3 s, such as a door slam, would otherwise keep the ratio high and pass. detectd sends no forecast until its trigger is confirmed: confirmation takes 16 samples (0.512 s at 31.25 Hz), and the first feature window ends at the same sample.
+- Confirm before the first forecast. For 0.5 s after the trigger, the band-passed signal must keep reaching a quarter of its own peak since the trigger, never staying below that level for more than 0.2 s. A trigger that fails is withdrawn before anything forecast-driven can fire, and the trigger re-arms once the ratio falls below 2. The rule looks at the signal, not the ratio, because the short-window average remembers the last 0.5 s: a burst shorter than about 0.3 s, such as a door slam, would otherwise keep the ratio high and pass. detectd sends no forecast until its trigger is confirmed: confirmation takes 16 samples (0.512 s at 31.25 Hz), and the first feature window ends at the same sample. detectd refuses a forecast model whose first window would end sooner.
 - A reset re-arms the trigger from scratch, filters and averages included, because the next replay is a new recording whose resting level can differ. The trigger is blind for its 10 s warm-up after each reset, so every replay file starts at least 20 s before its earthquake (see Data).
 - Each average starts as the plain mean of the samples so far, so neither starts low while its window fills. Started from zero, the long average would still be a third low when the trigger arms, and the effective trigger ratio would be about 2.6 instead of 4.
 - Known limit: a withdrawn trigger re-arms only once the ratio falls below 2. If the first spike of a slowly growing P wave is withdrawn, the shaking that follows keeps the ratio above 2, and the trigger does not fire again for that earthquake. This happens on 1 of the 120 recordings with a clear P-wave pick: an M5.0, 113 km away, with less than 1 gal of shaking. Re-arming on a larger arrival would turn that miss into a late trigger rather than a caught one, and would give a growing truck rumble more chances to confirm, so the rule stays until the quiet-noise and disturbance tests measure that trade-off.
@@ -180,15 +180,15 @@ Trigger parameters. The band, the windows and the ratios are the research defaul
 Forecast details:
 
 - **Target.** Peak shaking later in the same recording. Recordings that stop during shaking are left out of the labels, because their true peak is unknown.
-- **Features.** For each feature window: peak acceleration, velocity and displacement so far, the dominant period, and cumulative absolute velocity. Velocity and displacement use a 0.075 Hz high-pass, not the trigger's band.
-- **Output.** A median in log10 and a spread σ for each feature window. σ is that window's error on the training data ([ADR-0003](adr/0003-forecast-method-and-fixed-thresholds.md)).
+- **Features.** A feature window starts at the trigger sample and ends 16, 31, 63 or 94 samples later (0.5, 1, 2 and 3 s at 31.25 Hz). For each window: the peak measured shaking (pa, g), the peak vertical velocity (pv, cm/s) and displacement (pd, cm), the period parameter τc = 2π·√(Σd²/Σv²) (s), and the cumulative absolute vertical acceleration (cav, cm/s). pa is horizontal, the quantity the forecast predicts, where the research notes' Pa is the vertical peak. The vertical acceleration, its velocity and its displacement are each high-passed at 0.075 Hz, each integral before its high-pass, not band-passed like the trigger's; the filters run on every sample, so they have settled when a trigger fires.
+- **Output.** For each feature window, a median of log10 peak shaking that is linear in the log10 of the five features, and a spread σ. A feature below its floor, about the sensor's noise, counts as the floor. σ is that window's error on the training data ([ADR-0003](adr/0003-forecast-method-and-fixed-thresholds.md)).
 - **Probability.** The strong-shaking probability is 1 − Φ((log10 S − μ)/σ), where S is the strong level, μ the median and Φ the standard normal distribution.
 - **Strong level.** 0.085 g (83 cm/s²) of measured shaking, fixed from the literature ([ADR-0002](adr/0002-strong-level-and-measured-trip-levels.md)).
 
 Training rules:
 
-- Train in Python on the Mac, then export to `include/generated/forecast_coeffs.h`. The header is committed, so a fresh checkout builds without data or training. Nothing on the target needs Python.
-- Feature windows start at the sample where the C trigger fires, and the training pipeline runs the same C trigger code.
+- Train in Python on the Mac. `model/forecast_model.json` holds the model, and `model/export_c.py` writes it as `include/generated/forecast_coeffs.h`. Both are committed (a stub until the first training), so a fresh checkout builds without data or training. Nothing on the target needs Python.
+- Training reads the features that detectd's own C code computes, at the sample where the C trigger fires: `build/host/replay_scan` runs that code over each replay file. `model/features.py` recomputes them in Python, and a parity test holds the two within 1e-4.
 - Split by earthquake, never by window: evaluation leaves one earthquake out at a time, so no earthquake appears in both training and test data.
 - Inference uses fixed size arrays and no dynamic memory.
 
@@ -241,7 +241,7 @@ Every row below maps a QNX 8.0 feature to where it is used. This table goes into
 
 Stretch items, only after the Wednesday gate:
 
-- modeld with the neural detector under a SCHED_SPORADIC CPU budget, receiving on a fixed-priority channel (check 7).
+- modeld with the advisor's network under a SCHED_SPORADIC CPU budget, receiving on a fixed-priority channel (check 7).
 - Boot the aarch64le image.
 - Drop root abilities with procmgr_ability.
 - Capture a kernel trace of one event with tracelogger and keep it in docs/evidence.
@@ -262,7 +262,7 @@ Pipeline:
 1. `model/fetch_data.py` downloads the recordings around each earthquake in `model/earthquakes.csv`, rebuilding sample times from the device clock.
 2. `model/pick_p.py` marks an independent P-wave pick on each recording, for the time-to-detection metric only.
 3. `model/convert.py` writes each recording as a replay file for sensord, keeping every sample exactly as recorded ([ADR-0009](adr/0009-replay-samples-at-recorded-times.md)).
-4. `model/make_dataset.py` runs the C trigger over each replay file, starts each recording's feature windows at its confirmed trigger, extracts the features and writes the earthquake-level split. (`model/scan_triggers.py` already runs the same C code, the host tool `src/detectd/trigger_scan.c`, to score the trigger against the P-wave picks.)
+4. `model/make_dataset.py` reads, for each replay file, the event lines of `build/host/replay_scan`: the confirmed trigger, each feature window's features and the peak measured shaking, all computed by detectd's own C code. It writes the earthquake-level split. (`model/scan_triggers.py` reads the same lines to score the trigger against the P-wave picks.)
 5. `model/train_forecast.py` fits the forecast, and `model/export_c.py` writes `include/generated/forecast_coeffs.h`.
 6. `model/evaluate.py` produces the metrics and the results table.
 
@@ -308,6 +308,8 @@ t=20.811  actiond  FIRE      action=exits cause=override measured_g=0.085
 
 Each line carries the replay time `t` in seconds from the start of the recording, and the guest's monotonic time in nanoseconds (`mono_ns`, left out above) for latency.
 
+On the target the lines are REPLAY (recording, samples, origin_t), ARMED, TRIGGER, CONFIRMED and WITHDRAWN (sample), FORECAST (window, median_g, sigma), STRONG (measured_g), FIRE (action, cause, and p or measured_g), RESET and the supervisor's restarts. `src/common/event_log.c` formats every line, `src/common/log.c` adds `mono_ns` and writes it ([ADR-0005](adr/0005-event-log-on-serial-port.md)), and `model/event_log.py` reads them. On the Mac, `build/host/replay_scan` writes detectd's lines for any replay file, without `mono_ns`, plus three that training needs: FEATURES (window, sample and the five features) with each FORECAST, then END and PEAK (the largest measured shaking of the recording).
+
 Video rule: no third party logos or copyrighted music may appear, so record only this page and the terminal.
 
 ## Repository layout, build and run
@@ -322,29 +324,33 @@ headstart/
   Makefile                   host tests and tools (exist); QNX targets for x86_64 and aarch64le
   pyproject.toml, uv.lock    Python 3.12 environment for model/ (exists)
   src/
-    common/                  replay_file.c and replay_file.h (exist), protocol.h, ipc.c, log.c
+    common/                  replay_file.c, event_log.c and their headers (exist), protocol.h,
+                             ipc.c, log.c
     sensord/                 replays a recording on absolute deadlines
-    detectd/                 trigger.c, trigger.h and the host tool trigger_scan.c (exist),
-                             measured shaking, features, forecast
+    detectd/                 detector.c, trigger.c, filter.c, shaking.c, features.c, forecast.c
+                             and their headers (exist), the QNX main loop
     actiond/                 policy, policy_config.h, latch store
     statusd/                 resource manager at /dev/headstart/status, reset devctl
     supervisor/              spawn, restart on death
-    tools/                   hsctl, the reset command
-    modeld/                  stretch: neural detector under a CPU budget
-  include/generated/         forecast_coeffs.h, committed, with a stub until the first export
+    tools/                   replay_scan.c, the host replay tool, and forecast_model_file.c, the
+                             text model it can load (exist); hsctl, the reset command
+    modeld/                  stretch: the advisor's network under a CPU budget
+  include/generated/         forecast_coeffs.h (exists: the stub until the first training)
   model/                     fetch_data.py, catalogue.py, common.py, earthquakes.csv,
                              earthquakes_dropped.csv, pick_p.py, convert.py, replay_file.py,
-                             scan_triggers.py (exist), make_dataset.py, train_forecast.py,
-                             export_c.py, evaluate.py
+                             scan_triggers.py, event_log.py, features.py, export_c.py,
+                             forecast_model.json (exist), make_dataset.py, train_forecast.py,
+                             evaluate.py
     tests/                   pytest (exists): replay files, converter, the trigger on the
-                             committed recordings; to come: earthquake-level split, parity
+                             committed recordings, Python and C parity, the exporter; to
+                             come: earthquake-level split
   data/                      LICENSE (CC BY-SA 4.0) and replay/, the M7 replay files (exist);
                              raw downloads and cache/ stay untracked
   dashboard/                 index.html, bridge.py
   image/                     mkqnximage options and snippets, run_demo (runs on the guest)
   scripts/                   setup-mac.sh (exists), build.sh, boot.sh, evidence.sh
-  tests/                     host tests: check.h, test_trigger.c, test_policy.c, test_replay_file.c
-                             and fixtures/tiny.hsr (exist), features
+  tests/                     host tests (exist): check.h, noise.h, fixtures/tiny.hsr and one
+                             test_*.c per C module
   docs/
     spec.md, adr/, research/ this spec, the decisions, the research notes (exist)
     codelab/                 the tutorial
@@ -434,12 +440,12 @@ The **safe version** is the smallest Headstart that must run end to end by the W
 | Mon Nov 30 | QNX boots in QEMU; two processes exchange a message | Download the M7 recordings, P-wave picks, converter | Dashboard skeleton on a sample event log | A message round trip prints on the guest console |
 | Tue Dec 1 | sensord, detectd (trigger, measured shaking), actiond, with the event log on the serial port | Fit the forecast, export the header, Python and C parity test | Dashboard reads the event log from QEMU | A replay of 2018 device 006 logs the trigger and the override's actions |
 | Wed Dec 2 | Forecast in detectd, supervisor, latch store, reset command, recovery test. Safe version done | Moderate earthquakes, quiet noise hours, disturbances, false trigger test | Start the codelab from working code | The safe version's pass condition |
-| Thu Dec 3 | statusd, aarch64le cross-compile, then stretch items | `evaluate.py` results per earthquake; the neural detector if the stretch is on | Finish the codelab, draft the video script | Checks 1 to 6, 8 and 9 pass |
+| Thu Dec 3 | statusd, aarch64le cross-compile, then stretch items | `evaluate.py` results per earthquake; the advisor if the stretch is on | Finish the codelab, draft the video script | Checks 1 to 6, 8 and 9 pass |
 | Fri Dec 4 | Freeze code by noon, evidence run over every recording | Results table for the README | Record the video, write the README, submit | Submission sent |
 
 Rules:
 
-1. Wednesday at 9 pm is a hard gate. If the safe version does not meet its pass condition, the stretch items are dropped for good: modeld, the neural detector, the CPU budget and the aarch64 boot.
+1. Wednesday at 9 pm is a hard gate. If the safe version does not meet its pass condition, the stretch items are dropped for good: modeld and its network, the CPU budget and the aarch64 boot.
 2. Every extra has a fallback. If the dashboard is not ready, the video shows the event log in the terminal.
 3. Nothing new after Friday noon. The afternoon is for the video and the submission.
 4. Everyone helps on Monday until two processes exchange a message on QNX.

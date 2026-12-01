@@ -2,36 +2,6 @@
 
 #include <math.h>
 
-static const double PI = 3.141592653589793;
-static const double SQRT2 = 1.4142135623730951;
-
-/* Second-order Butterworth section by the bilinear transform, corner prewarped. */
-static biquad butterworth(double corner_hz, double rate_hz, bool highpass) {
-    double k = tan(PI * corner_hz / rate_hz);
-    double norm = 1.0 / (1.0 + SQRT2 * k + k * k);
-    biquad f = {0};
-    if (highpass) {
-        f.b0 = norm;
-        f.b1 = -2.0 * norm;
-    } else {
-        f.b0 = k * k * norm;
-        f.b1 = 2.0 * f.b0;
-    }
-    f.b2 = f.b0;
-    f.a1 = 2.0 * (k * k - 1.0) * norm;
-    f.a2 = (1.0 - SQRT2 * k + k * k) * norm;
-    return f;
-}
-
-static double filter(biquad *f, double x) {
-    double y = f->b0 * x + f->b1 * f->x1 + f->b2 * f->x2 - f->a1 * f->y1 - f->a2 * f->y2;
-    f->x2 = f->x1;
-    f->x1 = x;
-    f->y2 = f->y1;
-    f->y1 = y;
-    return y;
-}
-
 void trigger_init(trigger *t, const trigger_config *cfg) {
     *t = (trigger){.cfg = *cfg};
     t->highpass = butterworth(cfg->highpass_hz, cfg->sample_rate_hz, true);
@@ -48,10 +18,10 @@ void trigger_init(trigger *t, const trigger_config *cfg) {
  * startup transient. */
 static double band_amplitude(trigger *t, double x) {
     if (!t->started) {
-        t->highpass.x1 = t->highpass.x2 = x;
+        biquad_settle_highpass(&t->highpass, x);
         t->started = true;
     }
-    return fabs(filter(&t->lowpass, filter(&t->highpass, x)));
+    return fabs(biquad_step(&t->lowpass, biquad_step(&t->highpass, x)));
 }
 
 /* The STA's 0.5 s memory keeps the ratio high after a short burst, so confirmation looks at

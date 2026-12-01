@@ -1,6 +1,6 @@
 """Run the C trigger over every replay file and score it against the P-wave picks.
 
-Uses build/host/trigger_scan (make tools) on the replay files (model/convert.py), so the scores
+Uses build/host/replay_scan (make tools) on the replay files (model/convert.py), so the scores
 come from the same trigger, on the same samples, that detectd sees (ADR-0003, ADR-0008). Writes
 data/raw/<earthquake_id>/triggers.csv, one TriggerSummary per recording (seconds after the
 origin), and prints, for the recordings with a clear P-wave pick, where the first confirmed
@@ -18,7 +18,6 @@ import argparse
 import dataclasses
 import os
 import statistics
-import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,9 +25,9 @@ sys.path.append(HERE)  # python -I leaves the script's folder off sys.path; add 
 
 import common  # noqa: E402
 import convert  # noqa: E402
+import event_log  # noqa: E402
 import pick_p  # noqa: E402
 
-SCAN = os.path.join(HERE, "..", "build", "host", "trigger_scan")
 CAUGHT_S = 2.0  # a confirmed trigger this close to the pick caught the P wave
 
 
@@ -43,9 +42,9 @@ class TriggerSummary:
 
 
 def scan(path):
-    """The trigger's lines for one replay file, as (name, seconds after the origin)."""
-    out = subprocess.run([SCAN, path], capture_output=True, text=True, check=True).stdout
-    return [(name, float(t)) for name, t in (line.split() for line in out.splitlines())]
+    """The trigger's event lines for one replay file, as (name, seconds after the origin)."""
+    return [(e["kind"], e["after_origin_s"]) for e in event_log.replay(path)
+            if e["kind"] in ("ARMED", "TRIGGER", "CONFIRMED", "WITHDRAWN")]
 
 
 def summarise(lines, window_s):
@@ -54,7 +53,7 @@ def summarise(lines, window_s):
     for name, t in lines:
         if name == "ARMED":
             s.before_window_s = max(0.0, window_s - t)
-        elif name == "ON":
+        elif name == "TRIGGER":
             pending = t
             s.before_window_on += t < window_s
         elif name == "WITHDRAWN":
@@ -122,8 +121,6 @@ def main():
     ap.add_argument("--raw", default="data/raw")
     ap.add_argument("--earthquakes", default=os.path.join(HERE, "earthquakes.csv"))
     args = ap.parse_args()
-    if not os.access(SCAN, os.X_OK):
-        raise SystemExit(f"{SCAN} is missing: run `make tools` first")
     results = []
     for eq in common.read_csv(args.earthquakes):
         if os.path.exists(os.path.join(args.raw, eq["earthquake_id"], "picks.csv")):

@@ -5,6 +5,8 @@
 
 #include <stdbool.h>
 
+#include "detectd/filter.h"
+
 /* Confirmation (GLOSSARY): a P wave keeps shaking, a door slam dies away. */
 typedef struct {
     float hold_fraction; /* the signal keeps reaching this fraction of its own peak since
@@ -47,12 +49,6 @@ typedef enum {
     TRIGGER_CONFIRMED, /* the signal held: the Event stands, forecasts may follow */
     TRIGGER_WITHDRAWN, /* the signal died away: no Event; the trigger re-arms once it settles */
 } trigger_report;
-
-/* One second-order filter section, with its last two inputs and outputs. */
-typedef struct {
-    double b0, b1, b2, a1, a2;
-    double x1, x2, y1, y2;
-} biquad;
 
 typedef enum {
     PHASE_ARMED,      /* waiting for the ratio to pass on_ratio */
