@@ -140,7 +140,7 @@ def fetch_earthquake(eq, out, nearest, pre, post, max_km=None, meta=None):
         if samples is None:
             continue  # device offline at that time: try the next nearest
         common.write_atomically(
-            os.path.join(folder, d["device_id"] + ".csv"),
+            common.raw_recording_path(out, eq["earthquake_id"], d["device_id"]),
             "t_unix,x,y,z\n" + "".join(f"{s[0]:.3f},{s[1]},{s[2]},{s[3]}\n" for s in samples))
         dist = km(lat, lon, d["latitude"], d["longitude"])
         rows.append({"device_id": d["device_id"], "distance_km": f"{dist:.1f}",

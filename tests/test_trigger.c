@@ -95,7 +95,8 @@ static void the_trigger_settings_match_the_spec(void) {
     CHECK(c.highpass_hz == 0.5f && c.lowpass_hz == 10.0f);
     CHECK(c.sta_s == 0.5f && c.lta_s == 10.0f);
     CHECK(c.on_ratio == 4.0f && c.off_ratio == 2.0f);
-    CHECK(c.hold_fraction == 0.25f && c.max_lull_s == 0.2f && c.confirm_s == 0.5f);
+    CHECK(c.confirmation.hold_fraction == 0.25f && c.confirmation.max_lull_s == 0.2f);
+    CHECK(c.confirmation.duration_s == 0.5f);
 }
 
 static void a_twentyfold_rise_triggers_within_half_a_second(void) {

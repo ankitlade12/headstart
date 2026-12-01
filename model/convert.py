@@ -71,8 +71,7 @@ def to_replay(recording_id, t_unix, values, origin_unix, axes):
 
 def convert_recording(eq, dev, raw):
     """One fetched recording as a Recording, or None if it starts too late."""
-    d = np.genfromtxt(os.path.join(raw, eq["earthquake_id"], dev["device_id"] + ".csv"),
-                      delimiter=",", names=True)
+    d = common.read_raw_recording(raw, eq["earthquake_id"], dev["device_id"])
     axes = dev["vertical_axis"] + "".join(dev["horizontal_axes"].split())
     return to_replay(f"{eq['earthquake_id']}/{dev['device_id']}", d["t_unix"],
                      np.column_stack([d[a] for a in axes]), common.origin_unix(eq), axes)

@@ -5,6 +5,14 @@
 
 #include <stdbool.h>
 
+/* Confirmation (GLOSSARY): a P wave keeps shaking, a door slam dies away. */
+typedef struct {
+    float hold_fraction; /* the signal keeps reaching this fraction of its own peak since
+                            the trigger... */
+    float max_lull_s;    /* ...never staying below that level for longer than this... */
+    float duration_s;    /* ...for this long after the trigger */
+} confirmation_rule;
+
 typedef struct {
     float sample_rate_hz; /* samples per second, from the replay file header */
     float highpass_hz;    /* band-pass corners: removes the sensor offset and slow drift... */
@@ -13,10 +21,7 @@ typedef struct {
     float lta_s;          /* long-term average window, seconds: also the warm-up */
     float on_ratio;       /* triggers when STA/LTA exceeds this ratio */
     float off_ratio;      /* after a withdrawn trigger, re-arms once STA/LTA falls below this */
-    float hold_fraction;  /* confirmation: the signal keeps reaching this fraction of its own
-                             peak since the trigger... */
-    float max_lull_s;     /* ...never staying below that level for longer than this... */
-    float confirm_s;      /* ...for this long after the trigger */
+    confirmation_rule confirmation;
 } trigger_config;
 
 /* The spec's settings. The band, the windows and the ratios are the research defaults
@@ -31,9 +36,7 @@ static inline trigger_config trigger_settings(float sample_rate_hz) {
         .lta_s = 10.0f,
         .on_ratio = 4.0f,
         .off_ratio = 2.0f,
-        .hold_fraction = 0.25f,
-        .max_lull_s = 0.2f,
-        .confirm_s = 0.5f,
+        .confirmation = {.hold_fraction = 0.25f, .max_lull_s = 0.2f, .duration_s = 0.5f},
     };
 }
 
@@ -41,7 +44,7 @@ static inline trigger_config trigger_settings(float sample_rate_hz) {
 typedef enum {
     TRIGGER_NONE,      /* nothing happened on this sample */
     TRIGGER_ON,        /* a P wave seems to have arrived; if confirmed, the Event starts here */
-    TRIGGER_CONFIRMED, /* the signal held for confirm_s: the Event stands, forecasts may follow */
+    TRIGGER_CONFIRMED, /* the signal held: the Event stands, forecasts may follow */
     TRIGGER_WITHDRAWN, /* the signal died away: no Event; the trigger re-arms once it settles */
 } trigger_report;
 
@@ -53,7 +56,7 @@ typedef struct {
 
 typedef enum {
     PHASE_ARMED,      /* waiting for the ratio to pass on_ratio */
-    PHASE_CONFIRMING, /* triggered; the signal must hold for confirm_s */
+    PHASE_CONFIRMING, /* triggered; the signal must hold for the confirmation's duration */
     PHASE_CONFIRMED,  /* the Event is under way; silent until the next reset */
     PHASE_SETTLING,   /* withdrawn; re-arms once the ratio falls below off_ratio */
 } trigger_phase;

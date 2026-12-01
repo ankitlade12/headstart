@@ -39,8 +39,8 @@ void trigger_init(trigger *t, const trigger_config *cfg) {
     t->c_sta = 1.0 / (cfg->sta_s * cfg->sample_rate_hz);
     t->c_lta = 1.0 / (cfg->lta_s * cfg->sample_rate_hz);
     t->warmup = lround(cfg->lta_s * cfg->sample_rate_hz);
-    t->confirm_samples = lround(cfg->confirm_s * cfg->sample_rate_hz);
-    t->max_lull_samples = lround(cfg->max_lull_s * cfg->sample_rate_hz);
+    t->confirm_samples = lround(cfg->confirmation.duration_s * cfg->sample_rate_hz);
+    t->max_lull_samples = lround(cfg->confirmation.max_lull_s * cfg->sample_rate_hz);
 }
 
 /* The band-passed absolute amplitude. The high-pass starts as if the first sample had always
@@ -57,11 +57,11 @@ static double band_amplitude(trigger *t, double x) {
 /* The STA's 0.5 s memory keeps the ratio high after a short burst, so confirmation looks at
  * the signal itself. A P wave keeps shaking; a slam dies away even while the band-pass still
  * rings. So the signal must keep reaching hold_fraction of its own peak since the trigger, never
- * staying below that level for longer than max_lull_s, until confirm_s has passed. */
+ * staying below that level for longer than max_lull_s, until duration_s has passed. */
 static trigger_report confirm(trigger *t, double a) {
     t->confirming.since_on++;
     if (a > t->confirming.peak) t->confirming.peak = a;
-    bool holding = a >= t->cfg.hold_fraction * t->confirming.peak;
+    bool holding = a >= t->cfg.confirmation.hold_fraction * t->confirming.peak;
     t->confirming.lull = holding ? 0 : t->confirming.lull + 1;
     if (t->confirming.lull > t->max_lull_samples) {
         t->phase = PHASE_SETTLING;

@@ -82,8 +82,7 @@ def pick_earthquake(eq, raw, model):
     origin = common.origin_unix(eq)
     rows = []
     for dev in common.read_csv(os.path.join(folder, "devices.csv")):
-        path = os.path.join(folder, dev["device_id"] + ".csv")
-        d = np.genfromtxt(path, delimiter=",", names=True)
+        d = common.read_raw_recording(raw, eq["earthquake_id"], dev["device_id"])
         km = float(dev["distance_km"])
         pred = predicted_p(model, float(eq["depth_km"]), km)
         pick, snr, status = pick_one(d["t_unix"] - origin, d[dev["vertical_axis"]],

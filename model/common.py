@@ -1,8 +1,20 @@
-"""Small helpers that the model/ scripts share (standard library only)."""
+"""Small helpers that the model/ scripts share (standard library only at import time)."""
 import csv
 import datetime as dt
 import io
 import os
+
+
+def raw_recording_path(raw, earthquake_id, device_id):
+    """Where model/fetch_data.py keeps one fetched recording: t_unix,x,y,z in gal."""
+    return os.path.join(raw, earthquake_id, device_id + ".csv")
+
+
+def read_raw_recording(raw, earthquake_id, device_id):
+    """One fetched recording as a numpy structured array with t_unix, x, y and z columns."""
+    import numpy as np  # here, so that model/fetch_data.py stays standard-library only
+    return np.genfromtxt(raw_recording_path(raw, earthquake_id, device_id),
+                         delimiter=",", names=True)
 
 
 def origin_unix(earthquake):
