@@ -18,25 +18,40 @@ Recordings: Grillo / OpenEEW, CC BY-SA 4.0.
 import argparse
 import csv
 import datetime as dt
+import http.client
 import json
 import math
 import os
+import time
 import urllib.error
 import urllib.request
 
 BUCKET = "https://grillo-openeew.s3.amazonaws.com/"
+ATTEMPTS = 5  # a long run makes ~1000 requests; S3 resets the odd connection
+PRE_S, POST_S = 60.0, 240.0  # the window fetched around each origin
 
 
 def get(key):
-    """Anonymous HTTPS GET; None if the object does not exist."""
-    req = urllib.request.Request(BUCKET + key, headers={"User-Agent": "headstart-fetch"})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return r.read().decode("utf-8")
-    except urllib.error.HTTPError as e:
-        if e.code in (403, 404):
-            return None
-        raise
+    """One object from the OpenEEW bucket; None if it does not exist."""
+    return get_url(BUCKET + key)
+
+
+def get_url(url):
+    """Anonymous HTTPS GET; None if the resource does not exist. Retries transient failures."""
+    req = urllib.request.Request(url, headers={"User-Agent": "headstart-fetch"})
+    for attempt in range(ATTEMPTS):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read().decode("utf-8")
+        except urllib.error.HTTPError as e:  # before URLError, which it subclasses
+            if e.code in (403, 404):
+                return None
+            if e.code < 500 or attempt == ATTEMPTS - 1:
+                raise
+        except (urllib.error.URLError, http.client.HTTPException, OSError):
+            if attempt == ATTEMPTS - 1:
+                raise
+        time.sleep(2 ** attempt)
 
 
 def km(lat1, lon1, lat2, lon2):
@@ -93,20 +108,30 @@ def write_atomic(path, lines):
     os.replace(tmp, path)
 
 
-def fetch_event(ev, out, nearest, pre, post):
+def device_metadata(country):
+    """Every device row OpenEEW publishes for a country, with locations and axis roles."""
+    listing = get(f"devices/country_code={country}/devices.jsonl")
+    if listing is None:  # ESP32-only countries (pr, nz) publish no device metadata
+        raise SystemExit(f"OpenEEW has no devices.jsonl for country '{country}', so its "
+                         "devices cannot be located; only countries with device metadata "
+                         "(mx, cl, cr) can be fetched")
+    return [json.loads(line) for line in listing.splitlines() if line.strip()]
+
+
+def fetch_event(ev, out, nearest, pre, post, max_km=None, meta=None):
+    """Fetch the nearest recordings of one earthquake; max_km skips farther devices. Pass the
+    country's device metadata as meta to avoid downloading it again."""
     t = dt.datetime.fromisoformat(ev["origin_utc"].replace("Z", "+00:00")).timestamp()
     t0, t1 = t - pre, t + post
     lat, lon = float(ev["lat"]), float(ev["lon"])
     country = ev["country"]
-    listing = get(f"devices/country_code={country}/devices.jsonl")
-    if listing is None:  # ESP32-only countries (pr, nz) publish no device metadata
-        raise SystemExit(f"{ev['event_id']}: OpenEEW has no devices.jsonl for country "
-                         f"'{country}', so its devices cannot be located; only countries "
-                         "with device metadata (mx, cl, cr) can be fetched")
-    meta = [json.loads(line) for line in listing.splitlines() if line.strip()]
+    if meta is None:
+        meta = device_metadata(country)
     # Keep the rows whose location is valid at the origin.
     at_origin = [d for d in meta if d["effective_from"] <= t <= d["effective_to"]]
     at_origin.sort(key=lambda d: km(lat, lon, d["latitude"], d["longitude"]))
+    if max_km is not None:
+        at_origin = [d for d in at_origin if km(lat, lon, d["latitude"], d["longitude"]) <= max_km]
     folder = os.path.join(out, ev["event_id"])
     os.makedirs(folder, exist_ok=True)
     rows = ["device_id,distance_km,vertical_axis,horizontal_axes,sr,samples\n"]
@@ -133,9 +158,10 @@ def main():
     ap.add_argument("--events", default=os.path.join(os.path.dirname(__file__), "events.csv"))
     ap.add_argument("--out", default="data/raw")
     ap.add_argument("--nearest", type=int, default=40, help="most recordings to keep per event")
-    ap.add_argument("--pre", type=float, default=60, help="seconds before the origin")
-    ap.add_argument("--post", type=float, default=240, help="seconds after the origin")
+    ap.add_argument("--pre", type=float, default=PRE_S, help="seconds before the origin")
+    ap.add_argument("--post", type=float, default=POST_S, help="seconds after the origin")
     ap.add_argument("--force", action="store_true", help="refetch events that are already complete")
+    ap.add_argument("--max-km", type=float, default=None, help="skip devices farther than this")
     args = ap.parse_args()
     with open(args.events, newline="") as f:
         events = list(csv.DictReader(f))
@@ -148,7 +174,7 @@ def main():
         if not args.force and os.path.exists(os.path.join(args.out, ev["event_id"], "devices.csv")):
             print(f"{ev['event_id']}: complete, skipped")
             continue
-        fetch_event(ev, args.out, args.nearest, args.pre, args.post)
+        fetch_event(ev, args.out, args.nearest, args.pre, args.post, args.max_km)
 
 
 if __name__ == "__main__":

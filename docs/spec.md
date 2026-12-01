@@ -250,7 +250,7 @@ All earthquake data comes from the OpenEEW archive of raw accelerometer recordin
 | Set | Size | Use |
 |---|---|---|
 | M7 earthquakes | 3 earthquakes (2018 M7.2, 2020 M7.4, 2021 M7.0), 41 recordings, 7 of them reaching strong shaking | Forecast evaluation, leaving one earthquake out at a time; the demo |
-| Moderate earthquakes | Every catalogued M5 to M6.9 Mexican earthquake recorded by these sensors, listed in `model/events.csv` | Forecast training only |
+| Moderate earthquakes | 45 earthquakes (M5.0 to M5.9, 2017 to 2022) with a legacy sensor online within 200 km and at least one clear P-wave pick: 183 recordings from the 10 nearest such sensors (3 earthquakes had more), 107 with a clear pick. `model/catalogue.py` builds them from USGS ComCat into `model/events.csv`; the 45 it left out are in `model/events_dropped.csv` with the reason | Forecast training only |
 | Quiet noise | At least 10 device-hours from the same sensors, with no catalogued earthquake | False trigger test |
 | Disturbances | Synthetic truck and door-slam signals, each with its stated peak, labelled synthetic | False trigger test |
 
@@ -327,8 +327,9 @@ headstart/
     tools/                   hsctl, the reset command
     modeld/                  stretch: neural detector under a CPU budget
   include/generated/         forecast_coeffs.h, committed, with a stub until the first export
-  model/                     fetch_data.py, events.csv, pick_p.py (exist), convert.py,
-                             make_dataset.py, train_forecast.py, export_c.py, evaluate.py
+  model/                     fetch_data.py, catalogue.py, events.csv, events_dropped.csv,
+                             pick_p.py (exist), convert.py, make_dataset.py,
+                             train_forecast.py, export_c.py, evaluate.py
     tests/                   pytest: earthquake-level split, Python and C parity
   data/                      LICENSE (CC BY-SA 4.0) and replay files; raw downloads stay untracked
   dashboard/                 index.html, bridge.py

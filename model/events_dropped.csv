@@ -1,0 +1,46 @@
+event_id,usgs_id,country,origin_utc,lat,lon,depth_km,magnitude,reason
+2017-12-29-champerico-m5.3,us1000bxl7,mx,2017-12-29T09:42:40.870Z,13.8443,-92.0527,22.13,5.3,no legacy device online within 200 km
+2018-01-18-aquiles-serdan-m5.0,us2000cksw,mx,2018-01-18T14:58:42.040Z,14.5745,-93.1769,24.28,5.0,no recording with a clear P-wave pick
+2018-02-09-barra-de-navidad-m5.8,us2000czig,mx,2018-02-09T14:05:48.330Z,18.9311,-104.6522,13,5.8,no legacy device online within 200 km
+2018-02-10-canton-villaflor-m5.0,us2000d07k,mx,2018-02-10T11:04:13.530Z,15.1058,-92.347,94.99,5.0,no recording with a clear P-wave pick
+2018-02-14-el-coyul-m5.0,us2000d1wu,mx,2018-02-14T08:35:32.050Z,15.5393,-95.6953,16.1,5.0,no recording with a clear P-wave pick
+2018-02-17-tepenixtlahuaca-m5.0,us2000d3ql,mx,2018-02-17T03:54:46.400Z,16.4032,-97.4865,34.38,5.0,no recording with a clear P-wave pick
+2018-06-04-champerico-m5.1,us1000eigv,mx,2018-06-04T15:06:45.380Z,13.4221,-92.2834,10,5.1,no legacy device online within 200 km
+2018-06-30-emiliano-zapata-m5.9,us2000frwr,mx,2018-06-30T03:56:49.410Z,19.0222,-105.119,15,5.9,no legacy device online within 200 km
+2018-07-17-aquila-m5.1,us2000g6w8,mx,2018-07-17T08:54:41.120Z,18.4075,-103.369,35,5.1,no recording with a clear P-wave pick
+2018-08-01-la-esperanza-el-zapotal-m5.0,us2000gj0x,mx,2018-08-01T16:05:56.820Z,14.9288,-93.6554,66.7,5.0,no device within range had data
+2018-09-20-la-esperanza-el-zapotal-m5.4,us2000hhh4,mx,2018-09-20T09:21:18.080Z,14.6858,-93.7899,9,5.4,no recording with a clear P-wave pick
+2018-12-21-manuel-avila-camacho-ponte-duro-m5.0,us2000ivq8,mx,2018-12-21T01:59:10.070Z,15.017,-94.1927,35,5.0,no recording with a clear P-wave pick
+2019-02-01-puerto-madero-m6.7,us2000jbub,mx,2019-02-01T16:14:12.329Z,14.6802,-92.4527,66,6.7,no legacy device online within 200 km
+2019-03-05-puerto-madero-m5.4,us1000jaur,mx,2019-03-05T15:58:20.273Z,14.3229,-93.0411,10,5.4,no legacy device online within 200 km
+2019-03-24-san-mateo-del-mar-m5.0,us1000jkyx,mx,2019-03-24T12:27:34.999Z,15.6215,-94.7688,32.49,5.0,no recording with a clear P-wave pick
+2019-06-14-puerto-madero-m5.1,us600040uu,mx,2019-06-14T16:26:26.921Z,14.3561,-93.1616,10,5.1,no legacy device online within 200 km
+2019-06-14-puerto-madero-m5.0,us600040wa,mx,2019-06-14T18:12:59.159Z,14.3823,-93.0192,10,5.0,no legacy device online within 200 km
+2019-06-22-puerto-madero-m5.6,us600044qf,mx,2019-06-22T22:31:34.880Z,14.3896,-92.9597,17,5.6,no legacy device online within 200 km
+2019-07-12-manuel-avila-camacho-ponte-duro-m5.3,us70004iql,mx,2019-07-12T01:34:41.900Z,14.7849,-94.2573,10,5.3,no device within range had data
+2019-11-20-puerto-madero-m6.3,us70006a6q,mx,2019-11-20T04:27:05.252Z,13.8859,-93.2068,15,6.3,no legacy device online within 200 km
+2019-11-20-puerto-madero-m5.3,us70006ad6,mx,2019-11-20T11:30:55.920Z,13.8884,-93.1553,10,5.3,no legacy device online within 200 km
+2019-12-23-ocos-m5.8,us70006q68,mx,2019-12-23T15:47:56.102Z,13.764,-92.8614,10,5.8,no legacy device online within 200 km
+2020-01-10-barra-de-navidad-m5.6,us70006xjw,mx,2020-01-10T15:21:21.632Z,18.4552,-105.2328,10,5.6,no legacy device online within 200 km
+2020-02-02-brisas-barra-de-suchiate-m5.6,us60007mj2,mx,2020-02-02T03:32:44.517Z,13.8186,-92.8609,10,5.6,no legacy device online within 200 km
+2020-03-15-el-arenal-m5.1,us60008fuy,mx,2020-03-15T01:22:16.792Z,15.0599,-92.769,80.22,5.1,no recording with a clear P-wave pick
+2020-04-24-puerto-madero-m5.4,us60009b3q,mx,2020-04-24T00:30:35.490Z,13.9075,-93.1469,10,5.4,no legacy device online within 200 km
+2020-05-24-la-esperanza-el-zapotal-m5.3,us70009pb6,mx,2020-05-24T03:52:21.175Z,14.5973,-93.814,11.92,5.3,no recording with a clear P-wave pick
+2020-07-24-crucecita-m5.5,us6000b35c,mx,2020-07-24T03:19:50.979Z,15.5641,-96.0043,11,5.5,no recording with a clear P-wave pick
+2020-08-04-champerico-m5.8,us6000b9cc,mx,2020-08-04T19:17:51.654Z,13.3483,-92.0069,5.48,5.8,no legacy device online within 200 km
+2020-08-14-emiliano-zapata-m5.3,us6000belh,mx,2020-08-14T09:30:50.185Z,17.9884,-105.8403,10,5.3,no legacy device online within 200 km
+2020-09-17-belisario-dominguez-m5.2,us7000bp7s,mx,2020-09-17T01:13:59.399Z,15.2631,-92.4356,95.58,5.2,no device within range had data
+2020-10-12-la-esperanza-el-zapotal-m5.6,us6000c7ne,mx,2020-10-12T04:13:53.429Z,14.8318,-93.6423,18,5.6,no recording with a clear P-wave pick
+2020-10-12-la-esperanza-el-zapotal-m5.5,us6000c8sb,mx,2020-10-12T04:14:27.168Z,14.5482,-93.5454,10,5.5,no recording with a clear P-wave pick
+2020-10-12-la-esperanza-el-zapotal-m5.0,us6000c8s9,mx,2020-10-12T04:17:33.721Z,14.6726,-93.7508,10,5.0,no recording with a clear P-wave pick
+2020-10-25-buenos-aires-m5.1,us6000ccys,mx,2020-10-25T12:47:58.915Z,14.765,-92.5894,67.22,5.1,no recording with a clear P-wave pick
+2020-12-08-el-carrizal-m5.4,us7000cp6z,mx,2020-12-08T17:56:42.337Z,16.0067,-95.2266,28.86,5.4,no recording with a clear P-wave pick
+2021-01-15-champerico-m5.8,us7000d0d0,mx,2021-01-15T16:10:52.240Z,13.9469,-92.1506,21,5.8,no legacy device online within 200 km
+2021-02-22-puerto-madero-m5.2,us6000dk3a,mx,2021-02-22T15:21:21.693Z,14.4136,-93.1353,16.15,5.2,no recording with a clear P-wave pick
+2021-03-21-ocos-m5.1,us7000dldd,mx,2021-03-21T05:02:07.371Z,14.0649,-92.6047,35,5.1,no legacy device online within 200 km
+2021-07-25-mexico-guatemala-border-region-m5.0,us6000eyux,mx,2021-07-25T05:21:32.129Z,15.9776,-92.2645,205.9,5.0,no device within range had data
+2021-08-29-dehesa-m5.0,us7000f5hu,mx,2021-08-29T19:29:25.276Z,17.954,-95.0042,121.52,5.0,no recording with a clear P-wave pick
+2022-02-02-puerto-madero-m5.1,us7000ghac,mx,2022-02-02T11:42:14.697Z,14.2636,-93.4649,10,5.1,no legacy device online within 200 km
+2022-03-10-puerto-madero-m5.1,us6000h3ms,mx,2022-03-10T19:34:20.390Z,14.4225,-93.0114,22.82,5.1,no legacy device online within 200 km
+2022-03-29-michoacan-m5.5,us7000gy5q,mx,2022-03-29T17:13:07.966Z,15.2452,-104.3584,10,5.5,no legacy device online within 200 km
+2022-04-19-la-union-m5.0,us7000h3bw,mx,2022-04-19T12:44:08.076Z,17.8597,-101.864,17.55,5.0,no device within range had data
