@@ -1,4 +1,4 @@
-event_id,usgs_id,country,origin_utc,lat,lon,depth_km,magnitude,reason
+earthquake_id,usgs_id,country,origin_utc,lat,lon,depth_km,magnitude,reason
 2017-12-29-champerico-m5.3,us1000bxl7,mx,2017-12-29T09:42:40.870Z,13.8443,-92.0527,22.13,5.3,no legacy device online within 200 km
 2018-01-18-aquiles-serdan-m5.0,us2000cksw,mx,2018-01-18T14:58:42.040Z,14.5745,-93.1769,24.28,5.0,no recording with a clear P-wave pick
 2018-02-09-barra-de-navidad-m5.8,us2000czig,mx,2018-02-09T14:05:48.330Z,18.9311,-104.6522,13,5.8,no legacy device online within 200 km

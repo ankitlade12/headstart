@@ -1,14 +1,15 @@
 """Download OpenEEW recordings around each earthquake in a catalogue (stdlib only, no AWS account).
 
 Usage:
-  python3 -I model/fetch_data.py [--events model/events.csv] [--out data/raw]
-                                 [--nearest 40] [--pre 60] [--post 240] [--force] [EVENT_ID ...]
+  python3 -I model/fetch_data.py [--earthquakes model/earthquakes.csv] [--out data/raw]
+                                 [--nearest 40] [--pre 60] [--post 240] [--force]
+                                 [EARTHQUAKE_ID ...]
 
-For each event, devices are taken nearest first from the country's devices.jsonl, using the rows
-whose location is valid at the origin; offline devices are skipped. Writes:
-  OUT/<event_id>/<device_id>.csv   t_unix,x,y,z (acceleration in gal, as recorded)
-  OUT/<event_id>/devices.csv       one row per recording written: distance, axes, sample rate
-devices.csv is written last, so an event that has one is complete and a rerun skips it
+For each earthquake, devices are taken nearest first from the country's devices.jsonl, using
+the rows whose location is valid at the origin; offline devices are skipped. Writes:
+  OUT/<earthquake_id>/<device_id>.csv   t_unix,x,y,z (acceleration in gal, as recorded)
+  OUT/<earthquake_id>/devices.csv       one row per recording: distance, axes, sample rate
+devices.csv is written last, so an earthquake that has one is complete and a rerun skips it
 (--force refetches).
 
 The catalogue's origins, epicentres and depths are USGS ComCat values, queried by usgs_id.
@@ -16,15 +17,20 @@ The download logic is the tested fetch_window.py from docs/research/openeew-data
 Recordings: Grillo / OpenEEW, CC BY-SA 4.0.
 """
 import argparse
-import csv
 import datetime as dt
 import http.client
 import json
 import math
 import os
+import sys
 import time
 import urllib.error
 import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.append(HERE)  # python -I leaves the script's folder off sys.path; add it last
+
+import common  # noqa: E402
 
 BUCKET = "https://grillo-openeew.s3.amazonaws.com/"
 ATTEMPTS = 5  # a long run makes ~1000 requests; S3 resets the odd connection
@@ -55,6 +61,7 @@ def get_url(url):
 
 
 def km(lat1, lon1, lat2, lon2):
+    """Great-circle distance in km."""
     p1, p2, dl = math.radians(lat1), math.radians(lat2), math.radians(lon2 - lon1)
     h = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
     return 12742 * math.asin(math.sqrt(h))
@@ -101,13 +108,6 @@ def device_samples(country, device_id, t0, t1):
     return samples, recs[0]["sr"]
 
 
-def write_atomic(path, lines):
-    tmp = path + ".part"
-    with open(tmp, "w") as f:
-        f.writelines(lines)
-    os.replace(tmp, path)
-
-
 def device_metadata(country):
     """Every device row OpenEEW publishes for a country, with locations and axis roles."""
     listing = get(f"devices/country_code={country}/devices.jsonl")
@@ -118,13 +118,13 @@ def device_metadata(country):
     return [json.loads(line) for line in listing.splitlines() if line.strip()]
 
 
-def fetch_event(ev, out, nearest, pre, post, max_km=None, meta=None):
+def fetch_earthquake(eq, out, nearest, pre, post, max_km=None, meta=None):
     """Fetch the nearest recordings of one earthquake; max_km skips farther devices. Pass the
     country's device metadata as meta to avoid downloading it again."""
-    t = dt.datetime.fromisoformat(ev["origin_utc"].replace("Z", "+00:00")).timestamp()
+    t = common.origin_unix(eq)
     t0, t1 = t - pre, t + post
-    lat, lon = float(ev["lat"]), float(ev["lon"])
-    country = ev["country"]
+    lat, lon = float(eq["lat"]), float(eq["lon"])
+    country = eq["country"]
     if meta is None:
         meta = device_metadata(country)
     # Keep the rows whose location is valid at the origin.
@@ -132,49 +132,55 @@ def fetch_event(ev, out, nearest, pre, post, max_km=None, meta=None):
     at_origin.sort(key=lambda d: km(lat, lon, d["latitude"], d["longitude"]))
     if max_km is not None:
         at_origin = [d for d in at_origin if km(lat, lon, d["latitude"], d["longitude"]) <= max_km]
-    folder = os.path.join(out, ev["event_id"])
+    folder = os.path.join(out, eq["earthquake_id"])
     os.makedirs(folder, exist_ok=True)
-    rows = ["device_id,distance_km,vertical_axis,horizontal_axes,sr,samples\n"]
+    rows = []
     for d in at_origin:
         samples, sr = device_samples(country, d["device_id"], t0, t1)
         if samples is None:
             continue  # device offline at that time: try the next nearest
-        write_atomic(os.path.join(folder, d["device_id"] + ".csv"),
-                     ["t_unix,x,y,z\n"] + [f"{s[0]:.3f},{s[1]},{s[2]},{s[3]}\n" for s in samples])
+        common.write_atomically(
+            os.path.join(folder, d["device_id"] + ".csv"),
+            "t_unix,x,y,z\n" + "".join(f"{s[0]:.3f},{s[1]},{s[2]},{s[3]}\n" for s in samples))
         dist = km(lat, lon, d["latitude"], d["longitude"])
-        horizontal = " ".join(d["horizontal_axes"])
-        rows.append(f"{d['device_id']},{dist:.1f},{d['vertical_axis']},{horizontal},"
-                    f"{sr},{len(samples)}\n")
-        print(f"{ev['event_id']} {d['device_id']} {dist:6.1f} km vertical={d['vertical_axis']} "
-              f"sr={sr} samples={len(samples)}")
-        if len(rows) - 1 == nearest:
+        rows.append({"device_id": d["device_id"], "distance_km": f"{dist:.1f}",
+                     "vertical_axis": d["vertical_axis"],
+                     "horizontal_axes": " ".join(d["horizontal_axes"]), "sr": sr,
+                     "samples": len(samples)})
+        print(f"{eq['earthquake_id']} {d['device_id']} {dist:6.1f} km "
+              f"vertical={d['vertical_axis']} sr={sr} samples={len(samples)}")
+        if len(rows) == nearest:
             break
-    write_atomic(os.path.join(folder, "devices.csv"), rows)
+    fields = ["device_id", "distance_km", "vertical_axis", "horizontal_axes", "sr", "samples"]
+    common.write_atomically(os.path.join(folder, "devices.csv"), common.csv_text(fields, rows))
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("event_ids", nargs="*", help="events to fetch (default: all in the catalogue)")
-    ap.add_argument("--events", default=os.path.join(os.path.dirname(__file__), "events.csv"))
+    ap.add_argument("earthquake_ids", nargs="*",
+                    help="earthquakes to fetch (default: all in the catalogue)")
+    ap.add_argument("--earthquakes", default=os.path.join(HERE, "earthquakes.csv"))
     ap.add_argument("--out", default="data/raw")
-    ap.add_argument("--nearest", type=int, default=40, help="most recordings to keep per event")
+    ap.add_argument("--nearest", type=int, default=40,
+                    help="most recordings to keep per earthquake")
     ap.add_argument("--pre", type=float, default=PRE_S, help="seconds before the origin")
     ap.add_argument("--post", type=float, default=POST_S, help="seconds after the origin")
-    ap.add_argument("--force", action="store_true", help="refetch events that are already complete")
+    ap.add_argument("--force", action="store_true",
+                    help="refetch earthquakes that are already complete")
     ap.add_argument("--max-km", type=float, default=None, help="skip devices farther than this")
     args = ap.parse_args()
-    with open(args.events, newline="") as f:
-        events = list(csv.DictReader(f))
-    unknown = set(args.event_ids) - {e["event_id"] for e in events}
+    earthquakes = common.read_csv(args.earthquakes)
+    unknown = set(args.earthquake_ids) - {e["earthquake_id"] for e in earthquakes}
     if unknown:
-        ap.error(f"not in {args.events}: {', '.join(sorted(unknown))}")
-    for ev in events:
-        if args.event_ids and ev["event_id"] not in args.event_ids:
+        ap.error(f"not in {args.earthquakes}: {', '.join(sorted(unknown))}")
+    for eq in earthquakes:
+        if args.earthquake_ids and eq["earthquake_id"] not in args.earthquake_ids:
             continue
-        if not args.force and os.path.exists(os.path.join(args.out, ev["event_id"], "devices.csv")):
-            print(f"{ev['event_id']}: complete, skipped")
+        if not args.force and os.path.exists(
+                os.path.join(args.out, eq["earthquake_id"], "devices.csv")):
+            print(f"{eq['earthquake_id']}: complete, skipped")
             continue
-        fetch_event(ev, args.out, args.nearest, args.pre, args.post, args.max_km)
+        fetch_earthquake(eq, args.out, args.nearest, args.pre, args.post, args.max_km)
 
 
 if __name__ == "__main__":
