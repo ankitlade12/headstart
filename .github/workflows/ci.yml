@@ -19,5 +19,15 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: Host tools the model tests run
         run: make tools
-      - name: Model tests (pytest, locked environment without the stretch group)
+      - name: Model and bridge tests (pytest, locked environment without the stretch group)
         run: uv run --locked pytest
+
+  dashboard-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Dashboard logic (node --test)
+        run: node --test dashboard/tests/headstart.test.mjs

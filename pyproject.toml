@@ -21,4 +21,4 @@ stretch = [
 package = false
 
 [tool.pytest.ini_options]
-testpaths = ["model/tests"]
+testpaths = ["model/tests", "dashboard/tests"]

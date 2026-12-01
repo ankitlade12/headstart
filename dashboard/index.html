@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Headstart</title>
+<style>
+@font-face {
+  font-family: "Archivo";
+  src: url("/fonts/archivo-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+:root {
+  --paper: #ffffff;
+  --ink: #111111;
+  --quiet: #5f5f5a;
+  --rule: #d4d4cf;
+  --tint: #f2f2ef;
+  --red: #e2231a;
+  --hair: 1px; /* one device pixel, set by the script */
+  --font: "Archivo", system-ui, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--paper); }
+body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 100vh;
+  font: 400 17px/1.35 var(--font);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--ink); color: var(--paper); }
+h2 { margin: 0; font: 600 17px/1.2 var(--font); letter-spacing: 0; }
+svg { display: block; overflow: visible; }
+svg text {
+  font-family: var(--font); fill: var(--ink);
+  paint-order: stroke; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round;
+}
+
+.bar {
+  display: flex; align-items: center; gap: 28px;
+  padding: 0 32px; min-height: 76px;
+  border-bottom: var(--hair) solid var(--ink);
+}
+.wordmark { font: 700 28px/1 var(--font); letter-spacing: -0.01em; }
+.recording { display: grid; gap: 3px; padding-left: 28px; border-left: var(--hair) solid var(--rule); }
+.recording strong { font: 600 21px/1.1 var(--font); }
+.recording span { font-size: 15px; color: var(--quiet); }
+.state {
+  display: flex; align-items: center; gap: 10px; margin-left: auto; min-width: 0;
+  font: 600 19px/1.2 var(--font);
+}
+.state .mark { flex: none; width: 14px; height: 14px; border: 2px solid var(--ink); }
+.state[data-state="event"] .mark { background: var(--ink); }
+.clock { display: grid; justify-items: end; gap: 3px; padding-left: 28px; border-left: var(--hair) solid var(--rule); }
+.clock span { font-size: 15px; color: var(--quiet); }
+.clock b { font: 600 30px/1 var(--font); }
+
+main {
+  display: grid; min-height: 0;
+  grid-template-columns: minmax(0, 1fr) 640px;
+  grid-template-rows: minmax(0, 1.12fr) minmax(0, 1fr);
+  grid-template-areas: "wave dial" "forecast actions";
+}
+main > section {
+  position: relative; min-height: 0; padding: 22px 32px 20px;
+  display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 14px;
+}
+.wave { grid-area: wave; border-bottom: var(--hair) solid var(--rule); }
+.forecast { grid-area: forecast; }
+.dial { grid-area: dial; border-left: var(--hair) solid var(--rule); border-bottom: var(--hair) solid var(--rule); }
+.actions { grid-area: actions; border-left: var(--hair) solid var(--rule); }
+.plot { min-height: 0; position: relative; }
+.plot svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.panel-head { display: flex; align-items: baseline; gap: 18px; }
+.panel-head p { margin: 0; font-size: 15px; color: var(--quiet); }
+.empty {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  text-align: center; color: var(--quiet); font-size: 17px;
+}
+.empty[hidden] { display: none; }
+
+.dial .plot {
+  display: grid; grid-template-columns: minmax(0, 1fr) 210px; grid-template-rows: minmax(0, 1fr);
+  align-items: center; gap: 20px;
+}
+/* the dial takes the panel's height, never more than its column's width */
+.dial .plot svg {
+  position: static; height: 100%; width: auto; max-width: 100%; aspect-ratio: 1 / 1;
+  justify-self: center; align-self: center;
+}
+.readout { display: grid; gap: 6px; }
+.readout .seconds { font: 600 84px/0.9 var(--font); color: var(--red); letter-spacing: -0.02em; }
+.readout .seconds small { font-size: 30px; font-weight: 600; margin-left: 4px; }
+.readout .seconds.idle { color: var(--quiet); }
+.readout p { margin: 0; font-size: 15px; color: var(--quiet); }
+.readout dl { margin: 10px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 15px; }
+.readout dt { color: var(--quiet); }
+.readout dd { margin: 0; text-align: right; font-weight: 600; }
+
+.actions ol { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-rows: minmax(0, 1fr); min-height: 0; }
+.action {
+  display: grid; align-items: center; gap: 2px 18px;
+  grid-template-columns: 18px minmax(0, 1fr) 176px 132px;
+  grid-template-areas: "mark name scale gain" ". how how how";
+  border-top: var(--hair) solid var(--rule); padding: 4px 0;
+}
+.action:last-child { border-bottom: var(--hair) solid var(--rule); }
+.action .mark { grid-area: mark; width: 18px; height: 18px; border: 2px solid var(--ink); align-self: center; }
+.action[data-fired] .mark { background: var(--ink); }
+.action .name { grid-area: name; font: 600 20px/1.15 var(--font); }
+.action .how { grid-area: how; font-size: 15px; line-height: 1.25; color: var(--quiet); }
+.action[data-fired] .how { color: var(--ink); }
+.action .scale { grid-area: scale; width: 100%; height: 44px; }
+.action .gain { grid-area: gain; text-align: right; font: 700 34px/1 var(--font); color: var(--red); }
+.action .gain small { font-size: 18px; margin-left: 2px; }
+.action .gain.counting { font-weight: 500; }
+.action .gain.counting small::after { content: " so far"; color: var(--quiet); font-weight: 500; font-size: 15px; }
+.action .gain.none { font: 500 17px/1 var(--font); color: var(--quiet); }
+.action .gain.late { font-weight: 500; color: var(--quiet); }
+.action[data-repeated] .how { font-weight: 600; }
+
+.health {
+  display: flex; align-items: center; gap: 28px;
+  padding: 14px 32px; border-top: var(--hair) solid var(--ink);
+}
+.health ul { display: flex; gap: 30px; margin: 0; padding: 0; list-style: none; }
+.health li { display: flex; align-items: baseline; gap: 10px; font-size: 16px; }
+.health li i { width: 11px; height: 11px; border-radius: 50%; align-self: center;
+  background: var(--paper); border: 1.5px solid var(--quiet); }
+.health li[data-running] i { background: var(--ink); border-color: var(--ink); }
+.health li b { font-weight: 600; }
+.health li span { color: var(--quiet); }
+.health .note { margin: 0 0 0 auto; font-size: 15px; color: var(--quiet); }
+
+@media (min-width: 1280px) {
+  .health li { white-space: nowrap; }
+}
+@media (min-width: 1280px) and (max-height: 960px) {
+  main { grid-template-rows: minmax(0, 0.85fr) minmax(0, 1.15fr); }
+}
+@media (max-width: 1279px) {
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "dial" "actions" "wave" "forecast"; }
+  .wave .plot { height: 420px; }
+  .forecast .plot { height: 380px; }
+  .dial .plot { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); grid-template-rows: auto; }
+  .dial .plot svg { width: 100%; height: auto; aspect-ratio: 1 / 1; }
+  .dial, .actions { border-left: 0; }
+  .dial, .actions, .wave { border-bottom: var(--hair) solid var(--rule); }
+  .actions ol { grid-auto-rows: auto; }
+  .bar, .health { flex-wrap: wrap; row-gap: 12px; padding-top: 14px; padding-bottom: 14px; }
+  .health .note { margin-left: 0; }
+}
+@media (max-width: 640px) {
+  .bar { padding: 14px 16px; gap: 14px; }
+  .recording { padding-left: 0; border-left: 0; flex-basis: 100%; order: 3; }
+  .state { flex-basis: 100%; order: 2; margin-left: 0; }
+  .clock { margin-left: auto; padding-left: 0; border-left: 0; }
+  main > section { padding: 18px 16px; }
+  .wave .plot { height: 330px; }
+  .forecast .plot { height: 340px; }
+  .dial .plot { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .dial .plot svg { width: min(100%, 300px); }
+  .readout { justify-self: stretch; }
+  .readout .seconds { font-size: 64px; }
+  .action {
+    grid-template-columns: 18px minmax(0, 1fr) 96px;
+    grid-template-areas: "mark name gain" ". how how" ". scale scale";
+    padding: 8px 0;
+  }
+  .action .gain { font-size: 28px; }
+  .action .gain.counting small::after { content: ""; }
+  .health { padding: 14px 16px; gap: 14px; }
+  .health ul { flex-wrap: wrap; gap: 10px 22px; }
+}
+</style>
+</head>
+<body>
+<header class="bar">
+  <span class="wordmark">Headstart</span>
+  <span class="recording"><strong id="rec-title">No replay yet</strong><span id="rec-id">Replays start from the terminal</span></span>
+  <span class="state" id="state" data-state="none"><i class="mark"></i><span id="state-text">Connecting to the event log</span></span>
+  <span class="clock"><span>Replay time</span><b id="clock">–</b></span>
+</header>
+<main>
+  <section class="wave" aria-labelledby="h-wave">
+    <div class="panel-head"><h2 id="h-wave">Waveform</h2><p id="wave-note"></p></div>
+    <div class="plot" id="wave"><svg id="wave-svg" role="img" aria-label="The replayed recording"></svg><div class="empty" id="wave-empty">No replay yet</div></div>
+  </section>
+  <section class="forecast" aria-labelledby="h-forecast">
+    <div class="panel-head"><h2 id="h-forecast">Forecast of peak shaking</h2><p>Median and 80% range per feature window, one scale for all</p></div>
+    <div class="plot" id="forecast"><svg id="forecast-svg" role="img" aria-label="Forecast per feature window"></svg></div>
+  </section>
+  <section class="dial" aria-labelledby="h-dial">
+    <div class="panel-head"><h2 id="h-dial">Seconds gained</h2><p>From the first action firing to strong shaking</p></div>
+    <div class="plot">
+      <svg id="dial-svg" viewBox="-250 -250 500 500" role="img" aria-label="Seconds dial: one turn is 20 seconds"></svg>
+      <div class="readout">
+        <div class="seconds idle" id="dial-seconds">0.0<small>s</small></div>
+        <p id="dial-caption">Waiting for a P wave</p>
+        <dl>
+          <dt>First action</dt><dd id="dial-first">–</dd>
+          <dt>Strong shaking</dt><dd id="dial-strong">–</dd>
+          <dt>One turn</dt><dd>20 s</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+  <section class="actions" aria-labelledby="h-actions">
+    <div class="panel-head"><h2 id="h-actions">Actions</h2><p>Seconds gained, from firing to strong shaking</p></div>
+    <ol id="actions"></ol>
+  </section>
+</main>
+<footer class="health" id="health-strip" data-observed="unknown">
+  <h2>Health</h2>
+  <ul id="health"></ul>
+  <p class="note" id="health-note">Research demo, not a certified warning system</p>
+</footer>
+<script type="module">
+import * as h from "/headstart.mjs";
+
+const SVG = "http://www.w3.org/2000/svg";
+const NAMES = { alarm: "Sound the alarm", elevator: "Recall the elevator", exits: "Unlock the exits",
+                gas: "Close the gas valve" };
+const SHORT = { alarm: "Alarm", elevator: "Elevator", exits: "Exits", gas: "Gas" };
+const SOURCES = { live: "live from the target", play: "played from a captured log", scan: "host replay" };
+const params = new URLSearchParams(location.search);
+const heldT = params.has("t") ? Number(params.get("t")) : null; // hold the page at a replay time
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+document.documentElement.style.setProperty("--hair", `${1 / (window.devicePixelRatio || 1)}px`);
+const $ = (id) => document.getElementById(id);
+const fmt = (x, d = 2) => (x == null ? "–" : x.toFixed(d));
+
+function el(tag, attrs = {}, text) {
+  const e = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+let state = h.initialState();
+let version = 0;
+let replayFile = null; // { id, data, error }: the replay file a REPLAY line names, once fetched
+let clockAnchor = { t: 0, wall: performance.now() };
+let pace = 1;
+let source = null; // "live" (the target's serial log), "play" (a captured log) or "scan" (host replay)
+let connection = "connecting";
+
+// What a recording id says about itself, in words (synthetic ones labelled so).
+function describe(id) {
+  let m = /^(\d{4})-(\d{2})-(\d{2})-(.+)-m(\d\.\d)\/(.+)$/.exec(id);
+  if (m) {
+    const place = m[4].split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+    const date = new Date(`${m[1]}-${m[2]}-${m[3]}T00:00:00Z`).toLocaleDateString("en-GB",
+      { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    return { title: `M${m[5]} ${place}, ${date}`, sub: `Sensor ${m[6]} · ${id}` };
+  }
+  if ((m = /^synthetic\/(.+)-(\d+)gal$/.exec(id)))
+    return { title: `Synthetic disturbance: ${m[1].replace(/-/g, " ")}, ${m[2]} gal`, sub: id };
+  if (id.startsWith("quiet/")) return { title: "Quiet noise", sub: id };
+  return { title: id, sub: "" };
+}
+
+// The replay time shown: the last line's, run on at the replay's pace, never past the recording.
+function displayT() {
+  const end = replayFile && replayFile.data ? replayFile.data.times[replayFile.data.times.length - 1] : Infinity;
+  if (heldT !== null) return Math.min(heldT, end);
+  if (!state.recording) return state.nowT;
+  if (state.ended) return Math.min(state.nowT, end);
+  return Math.min(clockAnchor.t + ((performance.now() - clockAnchor.wall) / 1000) * pace, end);
+}
+
+async function loadReplayFile(id) {
+  replayFile = { id, data: null, error: null };
+  wave = null;
+  try {
+    const res = await fetch(`/replay/${id}.hsr`);
+    if (!res.ok) throw new Error(`The replay file for ${id} is not on this Mac`);
+    const data = h.parseReplayFile(await res.arrayBuffer());
+    if (replayFile.id === id) replayFile.data = data;
+  } catch (err) {
+    if (replayFile.id === id) replayFile.error = err.message;
+  }
+  version++;
+}
+
+let settleWall = null; // when strong shaking stopped the hand, for its one settle
+function onLine(text) {
+  const line = h.parseLine(text);
+  if (!line) return;
+  if (heldT !== null && line.t > heldT && line.kind !== "POLICY") return;
+  const before = state.recording && state.recording.id;
+  const hadStrong = state.strongT != null;
+  state = h.reduce(state, line);
+  clockAnchor = { t: line.t, wall: performance.now() };
+  version++;
+  if (!hadStrong && state.strongT != null && heldT === null) settleWall = performance.now();
+  if (line.kind === "REPLAY" && state.recording.id !== before) loadReplayFile(state.recording.id);
+}
+
+fetch("/meta").then((r) => r.json()).then((m) => { source = m.source; pace = m.speed || 1; version++; },
+                                          () => {});
+if (heldT === null) {
+  const stream = new EventSource("/stream");
+  stream.onopen = () => { connection = "open"; version++; };
+  stream.onerror = () => { connection = "lost"; version++; };
+  stream.onmessage = (e) => onLine(e.data);
+} else { // held at a replay time: every line so far, once
+  fetch("/lines").then((r) => r.text()).then((text) => {
+    connection = "open";
+    for (const line of text.split("\n")) onLine(line);
+  }, () => { connection = "lost"; version++; });
+}
+
+// ---------- the waveform ----------
+let wave = null; // the built plot
+
+function buildWave(t) {
+  const svg = $("wave-svg");
+  svg.replaceChildren();
+  const empty = $("wave-empty");
+  if (!replayFile || !replayFile.data) {
+    empty.textContent = replayFile && replayFile.error ? replayFile.error
+      : replayFile ? "Loading the recording" : "No replay yet";
+    empty.hidden = false; wave = null; return;
+  }
+  empty.hidden = true;
+  const d = replayFile.data;
+  const box = $("wave").getBoundingClientRect();
+  const w = box.width, hgt = box.height;
+  svg.setAttribute("viewBox", `0 0 ${w} ${hgt}`);
+  const [t0, t1] = h.waveWindow(state, t);
+  const left = 92, right = 16, axisH = 28, gap = 26, band = 62;
+  const laneH = (hgt - axisH - gap - band) / 2;
+  const x = (u) => left + ((u - t0) / (t1 - t0)) * (w - left - right);
+  // Each axis's resting offset, taken as its mean over the first ten seconds: the page's own
+  // approximation for plotting. Strong shaking is marked where detectd reported it.
+  const n10 = Math.max(1, d.times.findIndex((u) => u > 10));
+  const mean = (a) => { let s = 0; for (let i = 0; i < n10; i++) s += a[i]; return s / n10; };
+  const mv = mean(d.vertical), mh = [mean(d.horizontal[0]), mean(d.horizontal[1])];
+  const shake = (i) => Math.max(Math.abs(d.horizontal[0][i] - mh[0]), Math.abs(d.horizontal[1][i] - mh[1])) / 980.665;
+  // Scales from the whole window, so they hold still while the plot fills.
+  let vMax = 1, hMax = 0.2;
+  const idx = [];
+  for (let i = 0; i < d.times.length; i++) {
+    const u = d.times[i];
+    if (u < t0 || u > t1) continue;
+    idx.push(i);
+    vMax = Math.max(vMax, Math.abs(d.vertical[i] - mv));
+    hMax = Math.max(hMax, shake(i) * 1.12);
+  }
+  vMax = Math.ceil(vMax * 1.08);
+  const yV = (v) => band + laneH / 2 - (v / vMax) * (laneH / 2);
+  const yH = (g) => band + laneH + gap + laneH - (g / hMax) * laneH;
+  const clip = el("clipPath", { id: "wave-now" });
+  const clipRect = el("rect", { x: 0, y: -40, width: left, height: hgt + 80 });
+  clip.append(clipRect);
+  const defs = el("defs"); defs.append(clip); svg.append(defs);
+  const lane = (y0, label, scale) => {
+    svg.append(el("line", { x1: left, x2: w - right, y1: y0, y2: y0, class: "rule" }));
+    svg.append(el("text", { x: 0, y: y0 + 18, "font-size": 15, "font-weight": 600 }, label));
+    svg.append(el("text", { x: 0, y: y0 + 38, "font-size": 15, fill: "var(--quiet)" }, scale));
+  };
+  lane(band, "Vertical", `±${vMax} gal`);
+  lane(band + laneH + gap, "Horizontal", `0 to ${hMax.toFixed(2)} g`);
+  svg.append(el("line", { x1: left, x2: w - right, y1: yV(0), y2: yV(0), class: "rule" }));
+  const laneTop = band + laneH + gap;
+  const policy = state.policy;
+  const levels = !policy ? [] : [[policy.rules.gas.tripG, "Gas trip"], [policy.strongLevelG, "Strong level"]]
+    .filter(([g]) => g <= hMax).map(([g, name]) => ({ y: yH(g), name, value: `${g} g` }));
+  for (const lv of levels)
+    svg.append(el("line", { x1: left, x2: w - right, y1: lv.y, y2: lv.y, class: "level" }));
+  svg.append(el("line", { x1: left, x2: w - right, y1: yH(0), y2: yH(0), class: "rule" }));
+  let pv = "", ph = "";
+  for (const i of idx) {
+    const xi = x(d.times[i]).toFixed(1);
+    pv += `${pv ? "L" : "M"}${xi},${yV(d.vertical[i] - mv).toFixed(1)}`;
+    ph += `${ph ? "L" : "M"}${xi},${yH(shake(i)).toFixed(1)}`;
+  }
+  const signals = el("g", { "clip-path": "url(#wave-now)" });
+  signals.append(el("path", { d: pv, class: "signal" }), el("path", { d: ph, class: "signal" }));
+  svg.append(signals);
+  // Time ticks at least 56 px apart: every 2, 5, 10 or 20 s.
+  const pxPerS = (w - left - right) / (t1 - t0);
+  const axisY = hgt - axisH + 6, step = [2, 5, 10, 20].find((k) => k * pxPerS >= 56) || 30;
+  for (let u = Math.ceil(t0 / step) * step; u <= t1 + 1e-9; u += step) {
+    svg.append(el("line", { x1: x(u), x2: x(u), y1: axisY - 6, y2: axisY, class: "rule" }));
+    svg.append(el("text", { x: x(u), y: axisY + 16, "font-size": 14, "text-anchor": "middle",
+                            fill: "var(--quiet)" }, `${u} s`));
+  }
+  const marks = el("g"); svg.append(marks);
+  wave = { w, hgt, t0, t1, x, left, right, clipRect, marks, axisH, band, levels, laneTop,
+           laneBottom: laneTop + laneH, built: -1 };
+  $("wave-note").textContent = (d.originT != null
+    ? `Replay time; the earthquake's origin is at ${fmt(d.originT, 1)} s. ` : "Replay time. ")
+    + "Horizontal: the larger axis, less its resting offset";
+}
+
+// The first [from, to] span among `spans` that one of `rows` has room for: [row, span], or null.
+function place(rows, spans) {
+  for (let r = 0; r < rows.length; r++)
+    for (const span of spans)
+      if (rows[r].every(([a, b]) => span[1] + 10 < a || span[0] - 10 > b)) return [r, span];
+  return null;
+}
+
+// Event marks, each label touching its own line in the first row where it overlaps nothing and
+// no other mark's line crosses it; then the level labels, in a gap no line crosses.
+function drawWaveMarks() {
+  if (!wave || wave.built === version) return;
+  wave.built = version;
+  wave.marks.replaceChildren();
+  const { x, hgt, axisH, t0, t1, w, right } = wave;
+  const d = replayFile && replayFile.data;
+  const todo = [];
+  if (d && d.originT != null) todo.push([d.originT, "Origin", "mark-quiet"]);
+  for (const u of state.withdrawnT) todo.push([u, "Trigger withdrawn", "mark-quiet"]);
+  if (state.triggerT != null) todo.push([state.triggerT, `Trigger ${fmt(state.triggerT)}`, "mark"]);
+  if (state.strongT != null) todo.push([state.strongT, `Strong shaking ${fmt(state.strongT)}`, "mark"]);
+  const labelRows = [[], [], []]; // occupied [from, to] spans per row
+  const shown = todo.filter(([u]) => u >= t0 && u <= t1).sort((a, b) => a[0] - b[0]);
+  const lines = shown.map(([u]) => x(u));
+  for (const [u, label, cls] of shown) {
+    const text = el("text", { "font-size": 15, "font-weight": 600 }, label);
+    wave.marks.append(text);
+    const lx = x(u);
+    const spansFor = (width) => [[lx + 6, lx + 6 + width], [lx - 6 - width, lx - 6]]
+      .filter(([a, b]) => a >= 0 && b <= w - right + 4)
+      .filter(([a, b]) => lines.every((l) => l === lx || l < a - 4 || l > b + 4));
+    let placed = place(labelRows, spansFor(text.getComputedTextLength()));
+    if (!placed && label.includes(" ")) { // no clear room: keep the time, drop the words
+      text.textContent = label.replace(/^[A-Za-z ]+ (?=\d)/, "");
+      placed = place(labelRows, spansFor(text.getComputedTextLength()));
+    }
+    const width = text.getComputedTextLength();
+    const [row, span] = placed || [labelRows.length - 1, [lx + 6, lx + 6 + width]];
+    labelRows[row].push(span);
+    const ly = 16 + row * 20;
+    text.setAttribute("x", span[0]);
+    text.setAttribute("y", ly);
+    wave.marks.append(el("line", { x1: lx, x2: lx, y1: ly - 14, y2: hgt - axisH, class: cls }));
+  }
+  // Level labels: in the quiet stretch before the trigger, in a gap no mark line crosses, each
+  // above or below its own line, clear of the lane's rules, the other level line and its label.
+  const trigX = state.triggerT != null && state.triggerT >= t0 && state.triggerT <= t1
+    ? x(state.triggerT) : w - right;
+  const edges = [wave.left, ...lines.filter((l) => l > wave.left && l < trigX - 1).sort((a, b) => a - b), trigX];
+  const gaps = edges.slice(1).map((e, i) => [edges[i] + 6, e - 6]).filter(([a, b]) => b > a);
+  const taken = [[wave.laneTop - 1, wave.laneTop + 1], [wave.laneBottom - 1, wave.laneBottom + 1],
+                 ...wave.levels.map((lv) => [lv.y - 1, lv.y + 1])];
+  for (const lv of [...wave.levels].sort((a, b) => a.y - b.y)) {
+    const boxes = [[lv.y - 16, lv.y - 2, lv.y - 5], [lv.y + 3, lv.y + 17, lv.y + 14]]; // top, bottom, baseline
+    const box = boxes.find(([top, bottom]) => taken.every(([a, z]) => bottom < a || top > z)) || boxes[1];
+    taken.push([box[0], box[1]]);
+    const text = el("text", { y: box[2], "font-size": 15 }, `${lv.name} ${lv.value}`);
+    wave.marks.append(text);
+    const fits = () => gaps.find(([a, b]) => b - a >= text.getComputedTextLength());
+    let gap = fits();
+    if (!gap) { text.textContent = lv.value; gap = fits(); } // narrow: the value alone
+    if (!gap) { // nowhere clear: the widest gap, on a paper ground
+      gap = gaps.reduce((best, g) => (g[1] - g[0] > best[1] - best[0] ? g : best), gaps[0] || [wave.left + 6, trigX]);
+      wave.marks.insertBefore(el("rect", { x: gap[0] - 2, y: box[0] - 1, width: text.getComputedTextLength() + 4,
+                                           height: box[1] - box[0] + 2, fill: "var(--paper)" }), text);
+    }
+    text.setAttribute("x", gap[0]);
+  }
+}
+
+// ---------- the forecast ----------
+let forecastBuilt = -1;
+function drawForecast() {
+  if (forecastBuilt === version) return;
+  forecastBuilt = version;
+  const svg = $("forecast-svg");
+  svg.replaceChildren();
+  const box = $("forecast").getBoundingClientRect();
+  const w = box.width, hgt = box.height;
+  svg.setAttribute("viewBox", `0 0 ${w} ${hgt}`);
+  const narrow = w < 560;
+  const left = narrow ? 70 : 88, right = narrow ? 8 : 150, top = 30, bottom = 64;
+  const lo = Math.log10(0.001), hi = Math.log10(1);
+  const y = (g) => top + (1 - (Math.log10(Math.max(g, 0.001)) - lo) / (hi - lo)) * (hgt - top - bottom);
+  for (const g of [0.001, 0.01, 0.1, 1]) {
+    svg.append(el("line", { x1: left, x2: w - right, y1: y(g), y2: y(g), class: "rule" }));
+    if (narrow && g === 0.1) continue; // the strong level's label takes its place
+    svg.append(el("text", { x: left - 12, y: y(g) + 5, "font-size": 14, "text-anchor": "end",
+                            fill: "var(--quiet)" }, `${g} g`));
+  }
+  if (state.policy) {
+    const S = state.policy.strongLevelG;
+    svg.append(el("line", { x1: left, x2: w - right, y1: y(S), y2: y(S), class: "level" }));
+    const sx = narrow ? left - 12 : w - right + 12, textAnchor = narrow ? "end" : "start";
+    svg.append(el("text", { x: sx, y: y(S) - 4, "font-size": 15, "font-weight": 600, "text-anchor": textAnchor },
+                  narrow ? "Strong" : "Strong level"));
+    svg.append(el("text", { x: sx, y: y(S) + 15, "font-size": 15, "text-anchor": textAnchor }, `${S} g`));
+  }
+  const colW = (w - left - right) / h.WINDOWS_S.length;
+  const compact = colW < 170;
+  if (compact && state.forecasts.length)
+    svg.append(el("text", { x: left - 12, y: hgt - 10, "font-size": 14, "text-anchor": "end",
+                            fill: "var(--quiet)" }, "Probability"));
+  h.WINDOWS_S.forEach((win, k) => {
+    const cx = left + colW * (k + 0.5);
+    const f = state.forecasts.find((q) => q.windowS === win);
+    svg.append(el("text", { x: cx, y: 16, "font-size": 15, "font-weight": 600, "text-anchor": "middle" },
+                  compact ? `${win} s` : `${win} s window`));
+    const barW = Math.min(64, colW * 0.34);
+    if (!f) {
+      svg.append(el("rect", { x: cx - barW / 2, y: y(0.3), width: barW, height: y(0.003) - y(0.3), class: "pending" }));
+      svg.append(el("text", { x: cx, y: hgt - 34, "font-size": 15, "text-anchor": "middle", fill: "var(--quiet)" },
+                    state.triggerT == null && !compact ? "after a trigger" : "pending"));
+      return;
+    }
+    svg.append(el("rect", { x: cx - barW / 2, y: y(f.hi), width: barW, height: y(f.lo) - y(f.hi), class: "range" }));
+    svg.append(el("line", { x1: cx - barW / 2 - 10, x2: cx + barW / 2 + 10, y1: y(f.medianG), y2: y(f.medianG),
+                            class: "median" }));
+    if (compact)
+      svg.append(el("text", { x: cx, y: y(f.lo) + 20, "font-size": 15, "font-weight": 600, "text-anchor": "middle" },
+                    `${fmt(f.medianG, 3)} g`));
+    else {
+      svg.append(el("text", { x: cx + barW / 2 + 14, y: y(f.medianG) + 5, "font-size": 16, "font-weight": 600 },
+                    `${fmt(f.medianG, 3)} g`));
+      svg.append(el("text", { x: cx, y: hgt - 34, "font-size": 15, "text-anchor": "middle", fill: "var(--quiet)" },
+                    "Strong-shaking probability"));
+    }
+    svg.append(el("text", { x: cx, y: hgt - 10, "font-size": compact ? 17 : 20, "font-weight": 600,
+                            "text-anchor": "middle" }, fmt(f.p, 3)));
+  });
+}
+
+// ---------- the seconds-gained dial ----------
+const dial = $("dial-svg");
+(function buildDial() {
+  dial.append(el("circle", { r: 214, class: "face" }));
+  for (let s = 0; s < h.DIAL_S; s++) {
+    const a = (s / h.DIAL_S) * 2 * Math.PI, major = s % 5 === 0;
+    const r1 = 206, r0 = major ? 168 : 186;
+    dial.append(el("line", { x1: Math.sin(a) * r0, y1: -Math.cos(a) * r0, x2: Math.sin(a) * r1,
+                             y2: -Math.cos(a) * r1, class: major ? "tick-major" : "tick" }));
+  }
+})();
+const dialMarks = el("g"); dial.append(dialMarks);
+const hand = el("g", { class: "hand" });
+hand.append(el("line", { x1: 0, y1: 34, x2: 0, y2: -150 }), el("circle", { cx: 0, cy: -150, r: 17 }));
+dial.append(hand, el("circle", { r: 7, fill: "var(--ink)" }));
+let dialBuilt = -1;
+
+// A rim tick for every firing and for the stop. Its label renders at 16 px or more whatever the
+// dial's size, touching its tick; it is left out, the tick standing alone, when it would touch
+// another label or the panel's heading, come within 20 px of the readout, or leave the panel. The
+// hand and the action rows carry the same facts.
+function rimMark(seconds, text, placed) {
+  const scale = dial.getBoundingClientRect().width / 500 || 1;
+  const f = Math.max(21, 16 / scale), outer = 232 + f * 0.4;
+  const a = (seconds / h.DIAL_S) * 2 * Math.PI, s = Math.sin(a), c = Math.cos(a);
+  dialMarks.append(el("line", { x1: s * 206, y1: -c * 206, x2: s * 226, y2: -c * 226, class: "fire" }));
+  const label = el("text", { x: s * outer, y: -c * outer + f / 3, "font-size": f, "font-weight": 600,
+                             "text-anchor": s > 0.2 ? "start" : s < -0.2 ? "end" : "middle" }, text);
+  dialMarks.append(label);
+  const r = label.getBoundingClientRect();
+  const near = (q, gap) => r.left < q.right + gap && q.left < r.right + gap
+    && r.top < q.bottom + gap && q.top < r.bottom + gap;
+  const panel = document.querySelector(".dial").getBoundingClientRect();
+  const inside = r.left >= panel.left + 4 && r.right <= panel.right - 4
+    && r.top >= panel.top + 4 && r.bottom <= panel.bottom - 4;
+  const clear = inside && !near(document.querySelector(".dial .readout").getBoundingClientRect(), 20)
+    && !near(document.querySelector(".dial .panel-head").getBoundingClientRect(), 6)
+    && placed.every((q) => !near(q, 4));
+  if (clear) placed.push(r);
+  else label.remove();
+}
+
+function drawDial(t) {
+  const d = h.dialReading(state, t);
+  let angle = d.overrun ? 0 : (d.elapsed / h.DIAL_S) * 360;
+  if (settleWall != null && !calm) { // the hand's one settle, as strong shaking stops it
+    const tau = (performance.now() - settleWall) / 1000;
+    if (tau < 0.7) angle += 3 * Math.exp(-7 * tau) * Math.cos(18 * tau);
+    else settleWall = null;
+  }
+  hand.setAttribute("transform", `rotate(${angle})`);
+  const secs = $("dial-seconds");
+  const counting = d.startT != null && !d.overrun;
+  const none = d.startT == null && d.stopped; // strong shaking came with no action fired before it
+  secs.firstChild.textContent = d.overrun ? `${h.DIAL_S}+` : none ? "none" : fmt(d.elapsed, 1);
+  secs.querySelector("small").hidden = none;
+  secs.classList.toggle("idle", !counting);
+  const firedNothing = state.forecasts.length === h.WINDOWS_S.length
+    && h.ACTIONS.every((a) => state.actions[a].firedT == null);
+  $("dial-caption").textContent = state.triggerT == null && d.startT == null ? "Waiting for a P wave"
+    : d.startT == null && d.stopped ? "No action fired before strong shaking"
+    : d.startT == null ? (firedNothing ? "No action has fired" : "Waiting for an action to fire")
+    : d.stopped ? "Stopped when strong shaking arrived"
+    : d.overrun ? `No strong shaking within ${h.DIAL_S} s of the first action; the hand rests`
+    : "Counting since the first action fired";
+  $("dial-first").textContent = d.startT == null ? "–" : `t ${fmt(d.startT)}`;
+  $("dial-strong").textContent = state.strongT == null ? "–" : `t ${fmt(state.strongT)}`;
+  if (dialBuilt === version) return;
+  dialBuilt = version;
+  dialMarks.replaceChildren();
+  const placed = []; // the first firing's label first, then the later firings', then the stop's
+  for (const tick of d.ticks) rimMark(tick.at, tick.actions.map((a) => SHORT[a]).join(", "), placed);
+  if (d.stopAt != null && d.stopAt <= h.DIAL_S) rimMark(d.stopAt, "Stop", placed); // where strong shaking stopped the hand
+}
+
+// ---------- the actions ----------
+const list = $("actions");
+const actionRows = {};
+for (const a of h.ACTIONS) {
+  const li = document.createElement("li");
+  li.className = "action";
+  li.innerHTML = `<i class="mark"></i><span class="name">${NAMES[a]}</span><span class="how"></span>
+    <svg class="scale" role="img"></svg><span class="gain none">–</span>`;
+  list.append(li);
+  actionRows[a] = li;
+}
+let actionsBuilt = -1;
+const GAUGE_WORDS = { fired: "", highest: "highest ", now: "now " };
+
+function drawActions(t) {
+  for (const a of h.ACTIONS) {
+    const li = actionRows[a], latch = state.actions[a];
+    const gain = li.querySelector(".gain");
+    const secs = latch.firedT == null ? null : h.secondsCounter({ ...state, nowT: t }, a);
+    if (secs != null && secs >= 0) {
+      gain.className = state.strongT == null ? "gain counting" : "gain";
+      gain.innerHTML = `${fmt(secs, 1)}<small>s</small>`;
+    } else if (secs != null) { // fired by the forecast after strong shaking: late, no seconds gained
+      gain.className = "gain late";
+      gain.innerHTML = `−${fmt(-secs, 1)}<small>s</small>`;
+    } else { gain.className = "gain none"; gain.textContent = latch.firedT == null ? "–" : "none"; }
+    if (actionsBuilt === version) continue;
+    li.toggleAttribute("data-fired", latch.firedT != null);
+    li.toggleAttribute("data-repeated", latch.count > 1);
+    li.querySelector(".how").textContent = h.actionSentence(state, a);
+    const svg = li.querySelector(".scale");
+    svg.replaceChildren();
+    const rule = state.policy ? state.policy.rules[a] : null;
+    const W = svg.getBoundingClientRect().width || 176;
+    svg.setAttribute("viewBox", `0 0 ${W} 44`);
+    const sx = (p) => 4 + p * (W - 8);
+    // The probability above the line, the threshold below it, so the two never meet.
+    svg.append(el("line", { x1: sx(0), x2: sx(1), y1: 24, y2: 24, class: "rule" }));
+    if (rule) {
+      svg.setAttribute("aria-label", `Probability threshold ${fmt(rule.threshold)}`);
+      svg.append(el("line", { x1: sx(rule.threshold), x2: sx(rule.threshold), y1: 17, y2: 31, class: "threshold" }));
+      svg.append(el("text", { x: Math.min(Math.max(sx(rule.threshold), 16), W - 16), y: 43, "font-size": 15,
+                              "text-anchor": "middle", fill: "var(--quiet)" }, fmt(rule.threshold)));
+    }
+    const g = h.gaugePoint(state, a);
+    if (g) {
+      svg.append(el("circle", { cx: sx(g.p), cy: 24, r: 6, class: g.kind === "fired" ? "probability" : "probability-open" }));
+      const label = el("text", { y: 12, "font-size": 15, "text-anchor": "middle" }, `${GAUGE_WORDS[g.kind]}${fmt(g.p, 3)}`);
+      svg.append(label);
+      const half = label.getComputedTextLength() / 2;
+      label.setAttribute("x", Math.min(Math.max(sx(g.p), half), W - half));
+    }
+  }
+  actionsBuilt = version;
+}
+
+// ---------- top bar and health ----------
+let barBuilt = -1;
+function drawBar(t) {
+  $("clock").textContent = state.recording ? `${fmt(t, 1)} s` : "–";
+  if (barBuilt === version) return;
+  barBuilt = version;
+  if (state.recording) {
+    const d = describe(state.recording.id);
+    $("rec-title").textContent = d.title;
+    $("rec-id").textContent = [d.sub, SOURCES[source]].filter(Boolean).join(" · ");
+  }
+  const ev = h.eventState(state);
+  const words = connection === "lost" ? "Event log disconnected, reconnecting"
+    : !state.recording ? (connection === "open" ? "Waiting for a replay" : "Connecting to the event log")
+    : state.ended && ev !== "event" ? "Replay ended"
+    : { event: "Event under way: latches hold until a reset", confirming: "Confirming a trigger",
+        armed: "Armed", "warming up": "Warming up" }[ev];
+  $("state").dataset.state = ev;
+  $("state-text").textContent = words;
+  // Health shows only what the target's lines say: a host replay runs no processes.
+  const observed = source === "live" || state.fromTarget;
+  const ul = $("health");
+  ul.replaceChildren();
+  if (!observed) {
+    const li = document.createElement("li");
+    li.innerHTML = state.recording
+      ? "<i></i><span>Not observed: these lines come from the host replay tool, which runs no processes</span>"
+      : connection === "open" ? "<i></i><span>Not observed yet: no event lines yet</span>"
+      : "<i></i><span>Not observed yet: connecting to the event log</span>";
+    ul.append(li);
+  } else for (const p of h.PROCESSES) {
+    const li = document.createElement("li");
+    const r = state.health[p];
+    const lit = h.running(state, p); // the supervisor spawned or restarted it, or it wrote a line
+    li.toggleAttribute("data-running", lit);
+    const restarts = r.restarts === 1 ? "1 restart" : `${r.restarts} restarts`;
+    const status = r.restarts ? `${restarts}, last t ${fmt(r.lastRestartT, 1)}` : lit ? "0 restarts" : "not reported yet";
+    li.innerHTML = `<i></i><b>${p}</b><span>${status}</span>`;
+    ul.append(li);
+  }
+}
+
+let lastWindow = "";
+function frame() {
+  const t = displayT();
+  if (replayFile && replayFile.data) {
+    const [t0, t1] = h.waveWindow(state, t);
+    const key = `${t0.toFixed(2)}:${t1.toFixed(2)}:${state.policy ? 1 : 0}`;
+    if (!wave || key !== lastWindow) { buildWave(t); lastWindow = key; }
+  } else if (!wave) buildWave(t);
+  if (wave) {
+    const cut = Math.min(Math.max(t, wave.t0), wave.t1);
+    wave.clipRect.setAttribute("width", wave.x(cut));
+    drawWaveMarks();
+  }
+  drawForecast();
+  drawDial(t);
+  drawActions(t);
+  drawBar(t);
+  requestAnimationFrame(frame);
+}
+
+function rebuildAll() { wave = null; lastWindow = ""; forecastBuilt = -1; actionsBuilt = -1; dialBuilt = -1; }
+new ResizeObserver(rebuildAll).observe(document.querySelector("main"));
+document.fonts.ready.then(rebuildAll); // label widths are measured in the loaded face
+requestAnimationFrame(frame);
+</script>
+<style>
+.rule { stroke: var(--rule); stroke-width: var(--hair); }
+.level { stroke: var(--ink); stroke-width: var(--hair); stroke-dasharray: 6 5; }
+.signal { fill: none; stroke: var(--ink); stroke-width: 1.25; stroke-linejoin: round; }
+.mark { stroke: var(--ink); stroke-width: 1.5; }
+.mark-quiet { stroke: var(--quiet); stroke-width: var(--hair); stroke-dasharray: 3 4; }
+.range { fill: var(--tint); stroke: var(--ink); stroke-width: var(--hair); }
+.median { stroke: var(--ink); stroke-width: 3; }
+.pending { fill: none; stroke: var(--rule); stroke-width: var(--hair); stroke-dasharray: 4 4; }
+.face { fill: var(--paper); stroke: var(--ink); stroke-width: var(--hair); }
+.tick { stroke: var(--ink); stroke-width: 3; }
+.tick-major { stroke: var(--ink); stroke-width: 9; }
+.fire { stroke: var(--ink); stroke-width: 3; }
+.hand line { stroke: var(--red); stroke-width: 6; stroke-linecap: butt; }
+.hand circle { fill: var(--red); }
+.threshold { stroke: var(--ink); stroke-width: 2; }
+.probability { fill: var(--ink); }
+.probability-open { fill: var(--paper); stroke: var(--ink); stroke-width: 2; }
+</style>
+</body>
+</html>

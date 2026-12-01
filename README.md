@@ -70,6 +70,18 @@ False triggers on each synthetic disturbance (labelled synthetic, so in no rate)
 | synthetic/truck-5gal | 1 | 1 (known limit) | 0 | 0 |
 <!-- end of results -->
 
+## Dashboard
+
+The dashboard is one page fed by the event log ([docs/spec.md](docs/spec.md), Dashboard). Without the target, it plays the lines Headstart's own C code writes for a recording:
+
+```sh
+make tools
+python3 -I dashboard/bridge.py scan data/replay/2020-06-23-oaxaca-m7.4/001.hsr
+# then open http://127.0.0.1:8000/
+```
+
+Once the QNX processes write their event lines (not built yet), `python3 -I dashboard/bridge.py live <serial log file>` will follow the log as QEMU writes it, waiting for the file and starting again from its top when a reboot truncates it. The page uses the Archivo typeface under the SIL Open Font License 1.1 ([dashboard/fonts/OFL.txt](dashboard/fonts/OFL.txt)).
+
 ## Set up a Mac for QNX 8.0
 
 The QNX host tools do not run on macOS, so the build runs in an Ubuntu Docker container and the image boots in QEMU. A setup script walks you through the steps that need a person (license, Software Center, SDP, build container):

@@ -289,10 +289,12 @@ The dashboard is one HTML page with no framework, fed by the event log. It is wh
 | Waveform | The replayed recording, plotted on the Mac, with a marker at the trigger |
 | Forecast | The forecast median and its 80% range for each feature window |
 | Actions | Four lights (alarm, elevator, exits, gas) with the time each fired and whether the forecast or the override fired it |
-| Seconds gained | A counter per action, fixed when strong shaking arrives |
-| Health | One light per process, plus its restart count |
+| Seconds gained | A counter per action, fixed when strong shaking arrives, and a dial whose red hand counts the first action's, from its firing to strong shaking |
+| Health | One light per process, lit once the event log reports it running (the supervisor spawned or restarted it, or it wrote a line), plus its restart count |
 
 How the data reaches the browser: the processes write event lines to the guest's second serial port, QEMU writes that port to a file on the Mac, and `dashboard/bridge.py` tails the file and serves it to the page. Replays, kills and resets run in the terminal, which the video also shows. Nothing on the target depends on the dashboard ([ADR-0005](adr/0005-event-log-on-serial-port.md)).
+
+The bridge has three sources: `live` follows the serial log as QEMU writes it, `play` paces a captured log by its replay times, and `scan` plays the lines `build/host/replay_scan` writes for any replay file, so the page works without the target. Every stream starts with the action policy as `build/host/replay_scan --policy` prints it, so the page holds no copy of it.
 
 The event log has one line per occurrence. The values below are illustrative, not real output:
 
@@ -310,7 +312,7 @@ t=20.811  actiond  FIRE      action=exits cause=override measured_g=0.085
 
 Each line carries the replay time `t` in seconds from the start of the recording, and the guest's monotonic time in nanoseconds (`mono_ns`, left out above) for latency.
 
-On the target the lines are REPLAY (recording, samples, origin_t), ARMED, TRIGGER, CONFIRMED and WITHDRAWN (sample), FORECAST (window, median_g, sigma), STRONG (measured_g), FIRE (action, cause, and p or measured_g), RESET and the supervisor's restarts. `src/common/event_log.c` formats every line, `src/common/log.c` adds `mono_ns` and writes it ([ADR-0005](adr/0005-event-log-on-serial-port.md)), and `model/event_log.py` reads them. On the Mac, `build/host/replay_scan` writes detectd's and actiond's lines for any replay file, without `mono_ns`, plus three that training needs: FEATURES (window, sample and the five features) with each FORECAST, then END and PEAK (the largest measured shaking of the recording, and once an Event has started, `event_peak_g`, the largest from its trigger sample on). `replay_scan --policy` prints the compiled policy as one POLICY line.
+On the target the lines are REPLAY (recording, samples, origin_t), ARMED, TRIGGER, CONFIRMED and WITHDRAWN (sample), FORECAST (window, median_g, sigma), STRONG (measured_g), FIRE (action, cause, and p or measured_g), RESET, and the supervisor's SPAWN and RESTART (process) for each process it starts or restarts. `src/common/event_log.c` formats every line, `src/common/log.c` adds `mono_ns` and writes it ([ADR-0005](adr/0005-event-log-on-serial-port.md)), and `model/event_log.py` reads them. On the Mac, `build/host/replay_scan` writes detectd's and actiond's lines for any replay file, without `mono_ns`, plus three that training needs: FEATURES (window, sample and the five features) with each FORECAST, then END and PEAK (the largest measured shaking of the recording, and once an Event has started, `event_peak_g`, the largest from its trigger sample on). `replay_scan --policy` prints the compiled policy as one POLICY line.
 
 Video rule: no third party logos or copyrighted music may appear, so record only this page and the terminal.
 
@@ -350,7 +352,8 @@ headstart/
                              measures, actiond's lines in the host replay
   data/                      LICENSE (CC BY-SA 4.0) and replay/: the M7 replay files, quiet/
                              and synthetic/ (exist); raw downloads and cache/ stay untracked
-  dashboard/                 index.html, bridge.py
+  dashboard/                 index.html, headstart.mjs (its logic), bridge.py, fonts/ (Archivo,
+                             SIL OFL 1.1) and tests/ (exist)
   image/                     mkqnximage options and snippets, run_demo (runs on the guest)
   scripts/                   setup-mac.sh (exists), build.sh, boot.sh, evidence.sh
   tests/                     host tests (exist): check.h, noise.h, fixtures/tiny.hsr and one
@@ -360,7 +363,7 @@ headstart/
     results.md               the evaluation's results, written by model/evaluate.py (exists)
     codelab/                 the tutorial
     evidence/                event logs from the evidence run
-  .github/workflows/ci.yml   host and model tests on every push (exists)
+  .github/workflows/ci.yml   host, model and dashboard tests on every push (exists)
 ```
 
 Build and run, as the README will state them:
@@ -388,7 +391,7 @@ Conventions:
 - C11. Host builds add `-Wpedantic` and the address and undefined-behaviour sanitizers. QNX builds use `-std=c11 -D_QNX_SOURCE -Wall -Wextra -Werror -O2`.
 - The README names the QNX version with its patch level (SDP 8.0.x), the target (QEMU x86_64, with aarch64le cross-compiled) and the toolchain (qcc, GCC 12.2).
 - Generated headers are committed. Until the first export, a stub with the same symbols keeps the build working.
-- CI runs the host and model tests. The QNX build needs the licensed SDP, so it runs on the Mac.
+- CI runs the host, model and dashboard tests. The QNX build needs the licensed SDP, so it runs on the Mac.
 - No commit, pull request or project file credits an AI tool as author or contributor.
 
 ## Mac setup
@@ -471,12 +474,13 @@ Headstart is done when checks 1 to 6, 8 and 9 pass and their output is saved in 
 | 6 | Killing any one process except the supervisor during a replay loses nothing | Kill each process in turn during the 2018 device 006 replay | Every action that fires in an uninterrupted replay still fires, none fires twice, and the process is back within 1 s |
 | 7 | The advisor cannot slow the trusted path (stretch) | Replays with modeld running, killed, and starved by a CPU hog at its priority on one CPU | The trusted path's event lines match a replay without modeld |
 | 8 | A fresh checkout builds from the README | Clean clone in a new container | x86_64 binaries and image build, and aarch64le binaries cross-compile |
-| 9 | Host and model tests pass | GitHub Actions | Green on the submitted commit |
+| 9 | Host, model and dashboard tests pass | GitHub Actions | Green on the submitted commit |
 
 Test layers:
 
 - **Host tests.** The trigger, the policy, the features and the forecast are plain C functions, compiled natively with sanitizers and tested against known inputs (`make test`).
-- **Model tests.** Python checks that the split is by earthquake, and that the C features and forecast match Python on the same recordings within a relative tolerance of 1e-4 (`uv run pytest`).
+- **Model tests.** Python checks that the split is by earthquake, and that the C features and forecast match Python on the same recordings within a relative tolerance of 1e-4 (`uv run pytest`, which also runs the dashboard bridge's tests).
+- **Dashboard tests.** The page's logic, from event lines to what each panel shows, on a real event log (`node --test dashboard/tests/headstart.test.mjs`).
 - **Target tests.** Evidence runs on QNX, with one event log per recording.
 - **Fault tests.** Process kills during a replay and, with the stretch, CPU starvation of modeld.
 

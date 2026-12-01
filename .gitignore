@@ -25,3 +25,7 @@ data/cache/
 CLAUDE.md
 docs/agents/
 .scratch/
+# Design records: local only, like the agent workspace
+PRODUCT.md
+DESIGN.md
+.impeccable/
