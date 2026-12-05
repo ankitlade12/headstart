@@ -40,6 +40,8 @@ unsigned actions_on_sample(latches *l, const policy_config *cfg, event_writer *w
     return fired;
 }
 
+void actions_log_reset(event_writer *w, double t_s) { w(t_s, PROCESS, "RESET", ""); }
+
 void actions_log_policy(const policy_config *cfg, event_writer *w) {
     char rules[EVENT_LINE_BYTES] = "";
     size_t used = 0;

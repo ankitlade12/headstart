@@ -10,9 +10,10 @@ Lines of different processes are not compared by their order: the processes run 
 CPUs, so sensord's END, written as soon as its last sample is sent, can come before that sample's
 detectd and actiond lines.
 
-Usage: python3 -I model/target_parity.py EVENT_LOG REPLAY_FILE
+Usage: python3 -I model/target_parity.py EVENT_LOG REPLAY_FILE...
   EVENT_LOG    the target's event log, as QEMU wrote it (build/qemu/events.log)
-  REPLAY_FILE  the replay file the target replayed
+  REPLAY_FILE  each replay file the target replayed in that boot, in order; each replay must start
+               with a RESET line, as run_demo's do
 Exits 1 if the lines differ. Standard library only.
 """
 import argparse
@@ -84,21 +85,60 @@ def differences(target, host):
                 [line for line in host if line["process"] == process])]
 
 
+def replays(lines):
+    """The lines before the first replay, and each replay's lines. A REPLAY line with a new
+    start_ns starts a replay; one with the replay's own start_ns is a restarted sensord resuming
+    it, and stays in it."""
+    before, segments, start_ns = [], [], None
+    for line in lines:
+        if line["kind"] == "REPLAY" and line.get("start_ns") != start_ns:
+            start_ns = line.get("start_ns")
+            segments.append([])
+        (segments[-1] if segments else before).append(line)
+    return before, segments
+
+
+def reset_after_end(lines):
+    """Whether these lines, the boot's start or the replay before, end with a RESET after their
+    END line, if they hold one."""
+    kinds = [line["kind"] for line in lines]
+    end = len(kinds) - 1 - kinds[::-1].index("END") if "END" in kinds else -1
+    return "RESET" in kinds[end + 1:]
+
+
+def replay_differences(target, hosts):
+    """How a boot's event log of several replays differs from the host replays of the same replay
+    files, in order, one sentence each; [] if not at all. Each replay must start with a RESET
+    line after the replay before it ended, since run_demo resets before each replay (ADR-0004)."""
+    before, segments = replays(target)
+    found = []
+    if len(segments) != len(hosts):
+        found.append(f"{len(hosts)} replays were asked for, and the log holds {len(segments)}")
+    previous = before
+    for i, (segment, host) in enumerate(zip(segments, hosts), start=1):
+        if not reset_after_end(previous):
+            found.append(f"replay {i} has no RESET line before it")
+        found += [f"replay {i}: {difference}" for difference in differences(segment, host)]
+        previous = segment
+    return found
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("event_log", help="the target's event log (build/qemu/events.log)")
-    parser.add_argument("replay_file", help="the replay file the target replayed")
+    parser.add_argument("replay_files", nargs="+", metavar="replay_file",
+                        help="each replay file the target replayed, in order")
     args = parser.parse_args()
     target = event_log.read(args.event_log)
-    host = event_log.replay(args.replay_file)
-    found = differences(target, host)
+    found = replay_differences(target, [event_log.replay(path) for path in args.replay_files])
     for difference in found:
         print(f"FAIL {difference}")
     if found:
         return 1
     count = len(trusted_path(target, TARGET_ONLY))
-    print(f"ok   the target's {count} trusted-path lines match the host replay of "
-          f"{os.path.relpath(args.replay_file)}")
+    files = ", ".join(os.path.relpath(path) for path in args.replay_files)
+    print(f"ok   the target's {count} trusted-path lines match the host replays of {files}, "
+          "each replay after a RESET")
     return 0
 
 

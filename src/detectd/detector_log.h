@@ -20,4 +20,7 @@ typedef struct {
 void detector_log_sample(detector_log *dl, event_writer *w, double t_s, long sample,
                          const detector *d, const detector_output *out);
 
+/* After a Reset: the trigger's warm-up starts again, so ARMED is due once more. */
+void detector_log_reset(detector_log *dl);
+
 #endif

@@ -74,10 +74,35 @@ static void armed_is_written_once_when_the_ten_second_warm_up_ends(void) {
     CHECK(lines == 1); /* ARMED once, and no trigger on quiet noise */
 }
 
+static void after_a_reset_armed_is_written_again_when_the_warm_up_ends_again(void) {
+    CHECK(detector_init(&d, RATE_HZ, &FORECAST_MODEL, STRONG_LEVEL_G));
+    detector_log dl = {0};
+    seed_noise(11);
+    lines_clear();
+    long i = 0;
+    for (; i < 12 * (long)RATE_HZ; i++) { /* armed by now */
+        const float sample[3] = {2.0f * noise(), 2.0f * noise(), 2.0f * noise()};
+        detector_output out = detector_push(&d, sample);
+        detector_log_sample(&dl, lines_capture, i / RATE_HZ, i, &d, &out);
+    }
+    detector_reset(&d);
+    detector_log_reset(&dl);
+    lines_clear();
+    for (long j = 0; j < 12 * (long)RATE_HZ; j++) {
+        const float sample[3] = {2.0f * noise(), 2.0f * noise(), 2.0f * noise()};
+        detector_output out = detector_push(&d, sample);
+        detector_log_sample(&dl, lines_capture, j / RATE_HZ, j, &d, &out);
+    }
+    double armed_t = -1.0;
+    CHECK(sscanf(lines_written, "t=%lf detectd ARMED\n", &armed_t) == 1);
+    CHECK(armed_t >= 9.9 && armed_t <= 10.1);
+}
+
 int main(void) {
     RUN(a_trigger_names_its_sample);
     RUN(a_completed_window_writes_its_forecast_and_the_host_its_features_first);
     RUN(strong_shaking_names_its_measured_shaking_and_sample);
     RUN(armed_is_written_once_when_the_ten_second_warm_up_ends);
+    RUN(after_a_reset_armed_is_written_again_when_the_warm_up_ends_again);
     return check_report();
 }

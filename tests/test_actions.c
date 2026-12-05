@@ -82,6 +82,12 @@ static void a_fired_actions_line_can_be_written_again_from_its_latch_alone(void)
           == 0);
 }
 
+static void a_reset_line_names_the_time_of_the_last_sample(void) {
+    lines_clear();
+    actions_log_reset(lines_capture, 299.956);
+    CHECK(strcmp(lines_written, "t=299.956   actiond  RESET\n") == 0);
+}
+
 static void the_policy_line_lists_the_strong_level_and_each_actions_settings(void) {
     const policy_config cfg = policy_settings();
     lines_clear();
@@ -98,6 +104,7 @@ int main(void) {
     RUN(on_a_sample_that_brings_both_the_override_is_the_cause);
     RUN(a_call_reports_the_actions_it_fired);
     RUN(a_fired_actions_line_can_be_written_again_from_its_latch_alone);
+    RUN(a_reset_line_names_the_time_of_the_last_sample);
     RUN(the_policy_line_lists_the_strong_level_and_each_actions_settings);
     return check_report();
 }

@@ -6,7 +6,9 @@
  * started is started again a second later, not at once, so a process that cannot start does not
  * spin. QNX only.
  *
- * A replay is asked for with `hsctl replay FILE`. The supervisor picks the replay's start, the
+ * A replay is asked for with `hsctl replay [--reset] FILE`; with --reset, which run_demo uses, the
+ * supervisor sends the Reset first, and never during another replay. It then picks the replay's
+ * start, the
  * monotonic time its first sample is due, a little ahead so sensord can start first, and runs
  * `sensord FILE START_NS`. A sensord that a signal kills is started again with the same file and
  * start and --resume, so it resumes at its wall-clock position. When sensord exits by itself, the
@@ -30,6 +32,7 @@
 #include "common/ipc.h"
 #include "common/log.h"
 #include "common/protocol.h"
+#include "common/reset.h"
 #include "supervisor/supervisor_log.h"
 
 #define REPLAY_LEAD_NS 250000000u     /* from a replay request to its start: sensord starts first */
@@ -234,6 +237,10 @@ static void on_replay_request(rcvid_t rcvid, const hs_replay_msg *m) {
     }
     if (memchr(m->path, '\0', sizeof m->path) == NULL) {
         MsgError(rcvid, ENAMETOOLONG);
+        return;
+    }
+    if (m->reset_first && !reset_send(BACK_WITHIN_S)) {
+        MsgError(rcvid, EAGAIN);
         return;
     }
     strcpy(replay.path, m->path);

@@ -45,6 +45,7 @@ enum {
     HS_PULSE_CHILD_FAILED, /* it exited with another status */
     HS_PULSE_CHILD_KILLED, /* a signal killed it */
     HS_PULSE_RETRY,        /* the supervisor's timer: start a child again; the value is which */
+    HS_PULSE_RESET,        /* the Reset, to detectd and actiond (src/common/reset.c) */
 };
 
 /* One sample, as sensord read it from the replay file: finite, since sensord skips any sample
@@ -71,10 +72,13 @@ typedef struct {
 #define HS_PATH_BYTES 192 /* room for a replay file's path, its NUL included */
 
 /* A request to replay a replay file. The supervisor replies when the replay ends, so the sender
- * waits for the whole replay; the reply is an hs_replay_reply. */
+ * waits for the whole replay; the reply is an hs_replay_reply. With reset_first, the supervisor
+ * sends the Reset just before it starts the replay, and never while another replay is under way,
+ * so a Reset meant for a new replay cannot end a running one's Event. */
 typedef struct {
     uint16_t type; /* HS_MSG_REPLAY */
     uint16_t subtype;
+    uint8_t reset_first;
     char path[HS_PATH_BYTES];
 } hs_replay_msg;
 

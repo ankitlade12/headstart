@@ -152,10 +152,11 @@ $(PROCESSES:%=$(QNX_BUILD)/%): $(QNX_BUILD)/%: src/%/main.c $(QNX_COMMON) | $(QN
 
 $(QNX_BUILD)/actiond: src/common/latch_store.c src/common/latch_store.h
 
-$(QNX_BUILD)/supervisor: src/supervisor/supervisor_log.c src/supervisor/supervisor_log.h
+$(QNX_BUILD)/supervisor: src/supervisor/supervisor_log.c src/supervisor/supervisor_log.h \
+                         src/common/reset.c src/common/reset.h
 
-$(QNX_BUILD)/hsctl: src/tools/hsctl.c src/common/ipc.c src/common/ipc.h src/common/protocol.h \
-                    src/detectd/forecast.h | $(QNX_BUILD)
+$(QNX_BUILD)/hsctl: src/tools/hsctl.c src/common/ipc.c src/common/ipc.h src/common/reset.c \
+                    src/common/reset.h src/common/protocol.h src/detectd/forecast.h | $(QNX_BUILD)
 	$(QNX_CC) $(QNX_CFLAGS) -Isrc -Iinclude -o $@ $(filter %.c,$^)
 
 $(QNX_BUILD):

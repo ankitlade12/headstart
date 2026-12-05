@@ -13,7 +13,10 @@
 # A headless boot keeps the console's output in build/qemu/console.log.
 #
 # On Apple silicon the x86_64 guest runs under QEMU's software emulator (TCG), so timings are not
-# hardware numbers (spec: Mac setup, Known issues).
+# hardware numbers (spec: Mac setup, Known issues). While the guest runs, the Mac is kept awake
+# (caffeinate: no idle sleep, and on mains power no system sleep, which also ends the short
+# maintenance wakes of a Mac already asleep): a host that sleeps stops the guest, whose clock then
+# jumps forward on wake, so every sample left in a replay falls due at once.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -30,6 +33,7 @@ RUN_TIMEOUT_S="${RUN_TIMEOUT_S:-1200}"
 }
 mkdir -p "$RUN"
 : > "$EVENTS" # a fresh event log for each boot; the bridge starts again from its top
+if command -v caffeinate >/dev/null; then caffeinate -i -s -w $$ & fi # no sleep until we exit
 
 qemu=(qemu-system-x86_64 -smp 2 -cpu max -m 1G -no-reboot -display none
       -drive "file=$IMAGE/disk-qemu.vmdk,if=ide,id=drv0" -kernel "$IMAGE/ifs.bin"

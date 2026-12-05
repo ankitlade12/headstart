@@ -167,6 +167,15 @@ test("after a reset, a replay of the same recording from its start starts afresh
   assert.equal(h.eventState(s), "warming up");
 });
 
+test("on the target, a REPLAY with the replay's own start resumes it, even at t 0; a new start is a new replay", () => {
+  const start = (t, ns) => line(t, "sensord", "REPLAY", `recording=x/1 samples=10 start_ns=${ns} mono_ns=1`);
+  let s = play([start(0, 5000), line(3, "actiond", "FIRE", "action=alarm cause=override measured_g=0.1 mono_ns=2")]);
+  s = h.reduce(s, start(0, 5000)); // sensord killed before its first sample, resumed
+  assert.equal(s.actions.alarm.firedT, 3);
+  s = h.reduce(s, start(0, 9000)); // the next replay of the same recording
+  assert.equal(s.actions.alarm.firedT, null);
+});
+
 test("a reset clears the Event, and the trigger warms up again before it is armed", () => {
   let s = h.reduce(oaxaca(), "t=95.000    actiond  RESET");
   assert.equal(h.eventState(s), "warming up");

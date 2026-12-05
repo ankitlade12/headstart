@@ -1,7 +1,8 @@
 /* detectd: the trigger, measured shaking and the forecast, on the trusted path (spec: How it works,
  * Detect and Forecast; ADR-0001). It serves sensord on a fixed-priority channel (ADR-0007),
  * replies to each sample at once, runs the detector, writes its event lines, and sends actiond the
- * part of the detector output that actiond acts on. QNX only.
+ * part of the detector output that actiond acts on. The reset pulse re-arms the trigger from
+ * scratch, filters and averages included, for the next recording (ADR-0004). QNX only.
  *
  * Usage: detectd */
 #include <errno.h>
@@ -33,9 +34,15 @@ int main(void) {
     detector_log lines = {.with_features = false};
     for (;;) {
         hs_sample_msg s;
-        if (ipc_accept(att->chid, HS_MSG_SAMPLE, &s, sizeof s) == -1) {
+        ipc_taken taken = ipc_accept(att->chid, HS_MSG_SAMPLE, &s, sizeof s);
+        if (taken == IPC_FAILED) {
             fprintf(stderr, "detectd: MsgReceive: %s\n", strerror(errno));
             return 1;
+        }
+        if (taken == IPC_RESET) {
+            detector_reset(&d);
+            detector_log_reset(&lines);
+            continue;
         }
         detector_output out = detector_push(&d, s.sample);
         detector_log_sample(&lines, log_line, s.t_s, (long)s.index, &d, &out);

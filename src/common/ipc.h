@@ -48,11 +48,14 @@ bool ipc_send(ipc_client *c, const void *msg, size_t bytes, double timeout_s);
  * with errno set, if receiving fails. */
 rcvid_t ipc_next(int chid, hs_received *rx);
 
-/* For the trusted path's servers: waits on chid for the next message of this type, copies it
- * into msg, which holds bytes, and replies to its sender at once, so the sender is never held
- * while the server works (spec: Servers reply at once). Pulses are dropped, and a message of
- * another type is refused with ENOSYS. Returns 0, or -1 with errno set if receiving fails or
- * bytes is not this type's size. */
-int ipc_accept(int chid, uint16_t type, void *msg, size_t bytes);
+/* What a trusted-path server took from its channel. */
+typedef enum { IPC_FAILED = -1, IPC_MESSAGE, IPC_RESET } ipc_taken;
+
+/* For the trusted path's servers: waits on chid for the next message of this type or the reset
+ * pulse. A message is copied into msg, which holds bytes, and replied to at once, so the sender is
+ * never held while the server works (spec: Servers reply at once). Other pulses are dropped, and a
+ * message of another type is refused with ENOSYS. Returns IPC_FAILED, with errno set, if receiving
+ * fails or bytes is not this type's size. */
+ipc_taken ipc_accept(int chid, uint16_t type, void *msg, size_t bytes);
 
 #endif

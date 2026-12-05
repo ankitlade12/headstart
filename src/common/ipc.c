@@ -99,22 +99,25 @@ rcvid_t ipc_next(int chid, hs_received *rx) {
     }
 }
 
-int ipc_accept(int chid, uint16_t type, void *msg, size_t bytes) {
+ipc_taken ipc_accept(int chid, uint16_t type, void *msg, size_t bytes) {
     if (bytes != hs_message_bytes(type)) {
         errno = EINVAL;
-        return -1;
+        return IPC_FAILED;
     }
     for (;;) {
         hs_received rx;
         rcvid_t rcvid = ipc_next(chid, &rx);
-        if (rcvid == -1) return -1;
-        if (rcvid == 0) continue; /* the trusted path's servers take no pulses */
+        if (rcvid == -1) return IPC_FAILED;
+        if (rcvid == 0) {
+            if (rx.pulse.code == HS_PULSE_RESET) return IPC_RESET;
+            continue; /* the trusted path's servers take no other pulse */
+        }
         if (rx.type != type) {
             MsgError(rcvid, ENOSYS);
             continue;
         }
         memcpy(msg, &rx, bytes);
         MsgReply(rcvid, EOK, NULL, 0); /* before the work: the sender is never held */
-        return 0;
+        return IPC_MESSAGE;
     }
 }

@@ -12,6 +12,8 @@ static const char *const TRIGGER_KIND[] = {
     [TRIGGER_WITHDRAWN] = "WITHDRAWN",
 };
 
+void detector_log_reset(detector_log *dl) { dl->armed = false; }
+
 void detector_log_sample(detector_log *dl, event_writer *w, double t_s, long sample,
                          const detector *d, const detector_output *out) {
     if (out->trigger != TRIGGER_NONE)

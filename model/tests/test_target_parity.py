@@ -105,3 +105,67 @@ def test_a_sensor_fault_on_the_host_must_be_on_the_target_too():
 def test_lines_of_other_kinds_on_the_target_are_left_out():
     spawned = "t=0.000     supervisor SPAWN   process=detectd mono_ns=30000000000\n" + TARGET
     assert target_parity.differences(lines(spawned), lines(HOST)) == []
+
+
+RESET = "t=0.000     actiond  RESET      mono_ns=30000000000\n"
+
+
+def later(target):
+    """The same replay, started later: each replay has its own start."""
+    return target.replace("start_ns=31250000000", "start_ns=331250000000")
+
+
+def two_replays(first, second):
+    return RESET + first + RESET.replace("t=0.000  ", "t=299.956") + later(second)
+
+
+def test_each_replay_of_a_boot_matches_its_own_host_replay():
+    log = two_replays(TARGET, TARGET)
+    assert target_parity.replay_differences(lines(log), [lines(HOST), lines(HOST)]) == []
+
+
+def test_a_difference_in_the_second_replay_names_it():
+    log = two_replays(TARGET, without(TARGET, "action=exits"))
+    found = target_parity.replay_differences(lines(log), [lines(HOST), lines(HOST)])
+    assert found and all(difference.startswith("replay 2") for difference in found)
+
+
+def test_a_replay_without_a_reset_before_it_is_a_difference():
+    log = RESET + TARGET + later(TARGET)  # the second replay started with the first one's latches
+    found = target_parity.replay_differences(lines(log), [lines(HOST), lines(HOST)])
+    assert any("RESET" in difference and "replay 2" in difference for difference in found)
+
+
+def test_a_log_with_a_replay_missing_is_a_difference():
+    found = target_parity.replay_differences(lines(RESET + TARGET), [lines(HOST), lines(HOST)])
+    assert any("2 replays" in difference for difference in found)
+
+
+def test_a_resumed_replay_belongs_to_the_replay_it_resumes():
+    resumed = TARGET.replace(
+        "t=80.796    detectd  STRONG",
+        "t=75.012    sensord  REPLAY     recording=2018-02-16-pinotepa-m7.2/006 samples=9017 "
+        "origin_t=59.983 start_ns=31250000000 mono_ns=106000000000\nt=80.796    detectd  STRONG")
+    found = target_parity.replay_differences(lines(RESET + resumed), [lines(HOST)])
+    # The resume cannot match an uninterrupted replay, but it is not a second replay.
+    assert found and all(difference.startswith("replay 1:") for difference in found)
+
+
+def test_a_sensord_resumed_before_its_first_sample_stays_in_its_replay():
+    # Killed during the quarter second before the replay's start, it resumes at t=0, with the
+    # same start: still the same replay.
+    resumed = TARGET.replace(
+        "t=10.390    detectd  ARMED",
+        "t=0.000     sensord  REPLAY     recording=2018-02-16-pinotepa-m7.2/006 samples=9017 "
+        "origin_t=59.983 start_ns=31250000000 mono_ns=31100000000\nt=10.390    detectd  ARMED")
+    found = target_parity.replay_differences(lines(RESET + resumed), [lines(HOST)])
+    assert found and all(difference.startswith("replay 1:") for difference in found)
+
+
+def test_a_reset_during_the_replay_before_does_not_count_for_the_next():
+    mid_reset = TARGET.replace("t=80.796    detectd  STRONG", "t=75.000    actiond  RESET      "
+                               "mono_ns=105000000000\nt=80.796    detectd  STRONG")
+    found = target_parity.replay_differences(lines(RESET + mid_reset + later(TARGET)),
+                                             [lines(HOST), lines(HOST)])
+    assert any("replay 2 has no RESET line before it" in difference for difference in found)
+

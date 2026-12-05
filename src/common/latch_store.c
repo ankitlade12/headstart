@@ -10,6 +10,14 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 
+/* The actions whose latch holds, as ACTION_BIT flags. */
+static unsigned latched_actions(const latch_store *s) {
+    unsigned latched = 0;
+    for (int a = 0; a < ACTION_COUNT; a++)
+        if (s->latched.cause[a] != CAUSE_NONE) latched |= ACTION_BIT(a);
+    return latched;
+}
+
 latch_store *latch_store_open(void) {
     int fd = shm_open(LATCH_STORE_NAME, O_RDWR | O_CREAT | O_EXCL, 0644);
     if (fd == -1 && errno == EEXIST) fd = shm_open(LATCH_STORE_NAME, O_RDWR, 0); /* a restart */
@@ -31,16 +39,18 @@ latch_store *latch_store_open(void) {
         fprintf(stderr, "actiond: mmap %s: %s\n", LATCH_STORE_NAME, strerror(errno));
         return NULL;
     }
-    if (!sized) {
-        policy_clear_latches(&s->latched);
-        s->announced = 0;
-    }
+    if (!sized)
+        latch_store_reset(s);
+    else /* a Reset that a death cut short cleared the latches but not yet this record */
+        s->announced &= latched_actions(s);
     return s;
 }
 
 unsigned latch_store_unannounced(const latch_store *s) {
-    unsigned latched = 0;
-    for (int a = 0; a < ACTION_COUNT; a++)
-        if (s->latched.cause[a] != CAUSE_NONE) latched |= ACTION_BIT(a);
-    return latched & ~s->announced;
+    return latched_actions(s) & ~s->announced;
+}
+
+void latch_store_reset(latch_store *s) {
+    policy_clear_latches(&s->latched);
+    s->announced = 0;
 }

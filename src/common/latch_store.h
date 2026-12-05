@@ -22,4 +22,8 @@ latch_store *latch_store_open(void);
  * died between writing the latch and the line. */
 unsigned latch_store_unannounced(const latch_store *s);
 
+/* The latch half of a Reset (GLOSSARY): clears every latch, then the record of what was
+ * announced, so a death between the two leaves nothing to announce. */
+void latch_store_reset(latch_store *s);
+
 #endif

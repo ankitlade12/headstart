@@ -25,7 +25,7 @@ def test_each_fire_lines_latency_runs_from_its_samples_due_time():
     assert [(f.action, f.t) for f in found] == [("alarm", 71.670), ("elevator", 80.796),
                                                 ("exits", 80.796)]
     assert [round(f.latency_ms, 3) for f in found] == [6.249, 6.126, 6.876]
-    assert latency.problems(found) == []
+    assert latency.problems(found, []) == []
 
 
 def test_a_log_without_firings_has_no_latencies():
@@ -55,13 +55,13 @@ def test_a_resumed_replay_keeps_its_start():
 
 def test_a_firing_at_100_ms_or_more_is_a_problem():
     slow = LOG.replace(f"mono_ns={START_NS + 71_675_748_725}", f"mono_ns={START_NS + 71_769_600_000}")
-    found = latency.problems(latency.firings(parse(slow)))
+    found = latency.problems(latency.firings(parse(slow)), [])
     assert len(found) == 1 and "alarm" in found[0] and "100 ms" in found[0]
 
 
 def test_a_firing_before_its_sample_was_due_is_a_problem():
     early = LOG.replace(f"mono_ns={START_NS + 71_675_748_725}", f"mono_ns={START_NS + 71_660_000_000}")
-    found = latency.problems(latency.firings(parse(early)))
+    found = latency.problems(latency.firings(parse(early)), [])
     assert len(found) == 1 and "before its sample was due" in found[0]
 
 
@@ -74,3 +74,18 @@ def test_a_fire_line_before_any_replay_cannot_be_measured():
 def test_a_host_replays_lines_cannot_be_measured():
     with pytest.raises(ValueError, match="start_ns"):
         latency.firings(parse("t=0.000     sensord  REPLAY     recording=fixture/000 samples=3\n"))
+
+
+def test_a_replay_that_kept_its_pace_ends_on_time():
+    assert [round(lag, 3) for lag in latency.end_lags(parse(LOG))] == [8.643]
+    assert latency.problems(latency.firings(parse(LOG)), latency.end_lags(parse(LOG))) == []
+
+
+def test_a_replay_that_fell_behind_is_a_problem():
+    # The host slept for 17 minutes: the guest's clock jumped, and the replay's last 230 s of
+    # samples all fell due at once.
+    stalled = LOG.replace(f"mono_ns={START_NS + 299_964_143_243}",
+                          f"mono_ns={START_NS + 1_352_000_000_000}")
+    found = latency.problems(latency.firings(parse(stalled)), latency.end_lags(parse(stalled)))
+    assert len(found) == 1 and "fell behind" in found[0]
+

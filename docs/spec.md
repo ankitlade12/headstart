@@ -105,7 +105,7 @@ One event runs through seven steps, from the first sample to the reset:
 4. **Decide.** actiond turns the forecast into the strong-shaking probability and compares it with each action's probability threshold. Measured shaking that reaches an action's measured trip level fires that action directly.
 5. **Act.** Forecast-driven actions fire in order of cost: alarm, elevator recall, exit unlock, gas shutoff. The measured-shaking override can fire several at once. Each action latches once fired.
 6. **Report.** Every action is written to the event log with its time since the trigger. When strong shaking arrives, the seconds gained by each action are fixed.
-7. **Reset.** A reset command clears every latch and re-arms the trigger. `run_demo` sends it before each replay.
+7. **Reset.** A reset command clears every latch and re-arms the trigger: it pulses detectd, which re-arms its detector from scratch, and actiond, which clears the latches and writes RESET. `run_demo` sends it before each replay, so one boot can replay any number of recordings.
 
 Timing targets, to be measured and reported as measured:
 
@@ -129,7 +129,8 @@ flowchart LR
   actiond -->|latches, written before firing| latchstore[(latch store in shared memory)]
   latchstore -.->|read only| statusd
   statusd -->|/dev/headstart/status| terminal[terminal]
-  reset[hsctl reset or the reset devctl] -->|reset pulse| actiond
+  reset[hsctl reset, the supervisor before a replay, or the reset devctl] -->|reset pulse| actiond
+  reset -->|reset pulse| detectd
   trusted -->|event lines| serial[(event log on the second serial port)]
   serial --> bridge[bridge.py on the Mac] --> page[dashboard]
   supervisor -.->|spawn, restart on death| trusted
@@ -141,9 +142,9 @@ flowchart LR
 |---|---|---|---|
 | supervisor | 60 | Spawns every process at its own priority; restarts a process when death notification reports it gone | Every process, by death notification |
 | actiond | 50 | Applies the probability thresholds and measured trip levels, keeps the latches, writes the action event lines | Server for detectd; receives the reset pulse |
-| detectd | 45 | P wave trigger, measured shaking, features and the forecast | Server for sensord, client of actiond |
+| detectd | 45 | P wave trigger, measured shaking, features and the forecast | Server for sensord, client of actiond; receives the reset pulse |
 | sensord | 40 | Replays a recording on absolute deadlines | Client of detectd |
-| statusd | 10 | Resource manager: `/dev/headstart/status` from the latch store, and the reset devctl | Reads the latch store; sends the reset pulse |
+| statusd | 10 | Resource manager: `/dev/headstart/status` from the latch store, and the reset devctl | Reads the latch store; sends the reset pulses |
 | modeld (stretch) | 30, drops to 5 when its CPU budget is spent | Neural earthquake-versus-noise detector | Publishes to shared memory that detectd reads |
 
 Design rules:
@@ -153,7 +154,7 @@ Design rules:
 - **Servers reply at once.** detectd and actiond copy the message and reply before doing work, so a client is never held.
 - **Restart on death.** The supervisor restarts a process when death notification reports it gone. There are no heartbeats ([ADR-0006](adr/0006-restart-on-death-latches-in-actiond.md)).
 - **Latches survive a restart.** actiond writes each latch to the latch store before it fires the action, and notes in the store once the action's FIRE line is out. A restarted actiond re-maps the store and writes the FIRE line of any action latched but not noted, so no action is lost or fired twice. The other processes restart cold: sensord resumes the replay at its wall-clock position, and detectd re-arms after its warm-up while its measured-shaking override works from the first sample. Nothing restarts the supervisor.
-- **The supervisor runs each replay.** `run_demo` asks it with `hsctl replay <file>` and waits for the replay to end. The supervisor picks the replay's start, the monotonic time its first sample is due, a quarter of a second ahead, and starts sensord with the file and the start. A sensord killed during the replay is started again with both and resumes at its wall-clock position, skipping the samples that fell due while it was down.
+- **The supervisor runs each replay.** `run_demo` asks it with `hsctl replay --reset <file>` and waits for the replay to end. The supervisor sends the Reset just before the replay, and refuses while another replay is under way, so a Reset meant for a new replay never ends a running one's Event. The supervisor picks the replay's start, the monotonic time its first sample is due, a quarter of a second ahead, and starts sensord with the file and the start. A sensord killed during the replay is started again with both and resumes at its wall-clock position, skipping the samples that fell due while it was down.
 - **A restart never takes its clients down.** When a send fails because the server died, the client waits for the supervisor to start it again and sends to the new one.
 - **A process that cannot start does not spin.** One that dies within a second of being started is started again a second later.
 - **One protocol header.** All message and pulse types live in `src/common/protocol.h`.
@@ -317,7 +318,7 @@ t=20.811  actiond  FIRE      action=exits cause=override measured_g=0.085
 
 Each line carries the replay time `t` in seconds from the start of the recording, and the guest's monotonic time in nanoseconds (`mono_ns`, left out above) for latency.
 
-On the target the lines are REPLAY (recording, samples, origin_t, and start_ns, the monotonic time its first sample is due; a sensord restarted during the replay writes it again at its replay time, with the same start), FAULT (sample: a sample with a value that is not finite, skipped before it reaches detectd), END (samples: the rows the replay went through, skipped ones included, fewer than REPLAY's count only if a row broke the replay file's rules), ARMED, then TRIGGER, CONFIRMED and WITHDRAWN (sample), FORECAST (window, median_g, sigma), STRONG (measured_g, sample), FIRE (action, cause, and p or measured_g), RESET, and the supervisor's SPAWN (process) for each process it starts and RESTART (process, down_ms: from the death to the process being back, which for detectd and actiond means their name attached again; sensord is back when its second REPLAY line resumes the replay) for each it restarts. `src/common/event_log.c` formats every line, `src/common/log.c` adds `mono_ns` and writes it ([ADR-0005](adr/0005-event-log-on-serial-port.md)), and `model/event_log.py` reads them. What each process writes is decided once, in `src/sensord/replay_log.c`, `src/detectd/detector_log.c`, `src/actiond/actions.c` and `src/supervisor/supervisor_log.c`, which write through `log.c` on the target and, for the trusted path's three, to standard output on the Mac. On the Mac, `build/host/replay_scan` runs them for any replay file and writes the same lines without `mono_ns`, plus two that training needs: FEATURES (window, sample and the five features) with each FORECAST, and PEAK after END (the largest measured shaking of the recording, and once an Event has started, `event_peak_g`, the largest from its trigger sample on). `scripts/check-replay.sh` replays a recording on the target and checks with `model/target_parity.py` that each process wrote the host replay's lines, in its own order: lines of different processes can interleave, since the processes run at once on two CPUs. `replay_scan --policy` prints the compiled policy as one POLICY line.
+On the target the lines are REPLAY (recording, samples, origin_t, and start_ns, the monotonic time its first sample is due; a sensord restarted during the replay writes it again at its replay time, with the same start), FAULT (sample: a sample with a value that is not finite, skipped before it reaches detectd), END (samples: the rows the replay went through, skipped ones included, fewer than REPLAY's count only if a row broke the replay file's rules), ARMED, then TRIGGER, CONFIRMED and WITHDRAWN (sample), FORECAST (window, median_g, sigma), STRONG (measured_g, sample), FIRE (action, cause, and p or measured_g), RESET (at the replay time of the last sample actiond saw since the Reset before, 0 if none), and the supervisor's SPAWN (process) for each process it starts and RESTART (process, down_ms: from the death to the process being back, which for detectd and actiond means their name attached again; sensord is back when its second REPLAY line resumes the replay) for each it restarts. `src/common/event_log.c` formats every line, `src/common/log.c` adds `mono_ns` and writes it ([ADR-0005](adr/0005-event-log-on-serial-port.md)), and `model/event_log.py` reads them. What each process writes is decided once, in `src/sensord/replay_log.c`, `src/detectd/detector_log.c`, `src/actiond/actions.c` and `src/supervisor/supervisor_log.c`, which write through `log.c` on the target and, for the trusted path's three, to standard output on the Mac. On the Mac, `build/host/replay_scan` runs them for any replay file and writes the same lines without `mono_ns`, plus two that training needs: FEATURES (window, sample and the five features) with each FORECAST, and PEAK after END (the largest measured shaking of the recording, and once an Event has started, `event_peak_g`, the largest from its trigger sample on). `scripts/check-replay.sh` replays recordings on the target, in one boot, and checks with `model/target_parity.py` that each replay starts with a RESET after the one before ended, and that in each replay each process wrote the host replay's lines, in its own order: lines of different processes can interleave, since the processes run at once on two CPUs. A REPLAY line with a new `start_ns` starts a replay; one with the replay's own `start_ns` is a restarted sensord resuming it. `replay_scan --policy` prints the compiled policy as one POLICY line.
 
 Video rule: no third party logos or copyrighted music may appear, so record only this page and the terminal.
 
@@ -333,8 +334,9 @@ headstart/
   Makefile                   host tests and tools, and QNX targets for x86_64 and aarch64le (exist)
   pyproject.toml, uv.lock    Python 3.12 environment for model/ (exists)
   src/
-    common/                  replay_file.c, event_log.c, protocol.h, ipc.c, log.c and
-                             latch_store.c, which actiond writes and statusd reads (exist)
+    common/                  replay_file.c, event_log.c, protocol.h, ipc.c, log.c, reset.c, the
+                             reset pulses, and latch_store.c, which actiond writes and statusd
+                             reads (exist)
     sensord/                 main.c, which replays a recording on absolute deadlines, and
                              replay_log.c, its event lines (exist)
     detectd/                 detector.c, trigger.c, filter.c, shaking.c, features.c, forecast.c,
@@ -345,7 +347,7 @@ headstart/
                              its event lines (exist)
     tools/                   replay_scan.c, the host replay tool, and forecast_model_file.c, the
                              text model it can load; roundtrip.c, the QNX toolchain check; hsctl.c,
-                             the command that asks for a replay (exist), and its reset command
+                             the reset command and the command that asks for a replay (exist)
     modeld/                  stretch: the advisor's network under a CPU budget
   include/generated/         forecast_coeffs.h (exists: the trained forecast)
   model/                     fetch_data.py, catalogue.py, common.py, earthquakes.csv,
@@ -390,15 +392,14 @@ Build and run, as the README will state them:
 | Train and export the forecast | Mac | `uv run python -I model/make_dataset.py`, then `train_forecast.py`, `export_c.py` and `evaluate.py` |
 | Build binaries and the image | Mac; runs in the `qnx-build` container | `scripts/build.sh`: `make ARCH=x86_64`, `make ARCH=aarch64le`, then `image/build-image.sh` runs `mkqnximage` in `build/image/x86_64` |
 | Boot | Mac | `scripts/boot.sh`: QEMU with the console on the terminal and the event log written to `build/qemu/events.log`; `--check` boots headless and checks the boot, and `--run <command>` boots headless and types a command at the guest's shell |
-| Run the demo | Guest console | `run_demo <recording>` |
-| Check a replay on the target | Mac | `scripts/check-replay.sh [recording]`: replays it on the guest, compares the event log with the host replay, and checks the decision latency, slog2 and the servers' priorities; `--fault` replays a test file with a sample that is not finite |
+| Run the demo | Guest console | `run_demo <recording>...`: a reset, then a replay, for each recording |
+| Check a replay on the target | Mac | `scripts/check-replay.sh [recording...]`: replays them on the guest in one boot, compares the event log with the host replay, and checks the decision latency, slog2 and the servers' priorities; `--fault` replays a test file with a sample that is not finite |
 | Check recovery on the target | Mac | `scripts/check-recovery.sh [process...]`: replays 2018 device 006 once per process, killing it during the replay, and checks that nothing was lost (check 6) |
 | Evidence run | Mac | `scripts/evidence.sh`: boots, replays every recording, saves the event logs to `docs/evidence/` |
 
 Deployment decisions:
 
 - Binaries, `run_demo` and the replay files are built into the image with mkqnximage, with one test file for the sensor-fault check: the test fixture with a sample that is not finite. Nothing is copied in after boot.
-- Until the reset command lands, each boot replays one recording: a second replay would find the Event of the first still in force, with its latches held.
 - The serial console is the primary channel, and SSH is not required. Any QEMU port forward binds to 127.0.0.1, because the development image has default passwords.
 - The demo runs as root, because statusd's resource manager needs the path-space ability.
 
@@ -433,7 +434,7 @@ Daily loop:
 |---|---|---|
 | Build | Mac | `scripts/build.sh`, which compiles in the container and builds the image |
 | Boot | Mac | `scripts/boot.sh` |
-| Run | Guest console | `run_demo <recording>` |
+| Run | Guest console | `run_demo <recording>...` |
 
 `scripts/boot.sh` starts from the codelab's QEMU command, which runs with no network, and adds a second serial port for the event log. The guest needs no network: the console and the event log are serial ports, so nothing is forwarded. The stock image starts its serial driver with no ports named, and under QEMU the second port then sends only one byte, so `image/definitions.zz.custom` names both ports and their interrupts.
 
@@ -441,6 +442,7 @@ Known issues:
 
 - On Apple silicon the container emulates an x86 host, so builds are slower than on Linux.
 - The x86_64 guest is also emulated on Apple silicon, by QEMU's software emulator (TCG). Do not quote its timing as hardware numbers.
+- A Mac that sleeps stops the guest, and on wake the guest's clock jumps forward by the time asleep, so every sample left in a replay falls due at once (seen on Dec 5, 2026, on a Mac set to sleep after a minute idle). `scripts/boot.sh` keeps the Mac awake while the guest runs (`caffeinate -i -s`: no idle sleep, and on mains power no system sleep, so a Mac left alone does not drop back to sleep between its maintenance wakes); on battery, or with the lid closed, it can still sleep. `model/latency.py` reports a replay that fell behind, from its END line's lag.
 - Some Macs flag Docker components as malware. The workaround is in [issue 7520 of the docker/for-mac repo](https://github.com/docker/for-mac/issues/7520).
 
 Fallback: the codelab's headless route is now the main route. If the container route fails, the last resort is an Ubuntu x86 machine in the cloud. [One entrant](https://github.com/DrAhmed7887/hack-qnx) ran QNX 8.0 under QEMU in a GitHub Codespace, though how they installed the SDP there is not published.

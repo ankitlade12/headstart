@@ -20,6 +20,10 @@ unsigned actions_on_sample(latches *l, const policy_config *cfg, event_writer *w
  * restarted actiond writes for an action latched before its line got out. */
 void actions_log_fired(const latches *l, event_writer *w, unsigned actions);
 
+/* RESET: a Reset (GLOSSARY; ADR-0004) cleared every latch. t_s is the replay time of the last
+ * sample actiond saw since the Reset before, 0 if none. */
+void actions_log_reset(event_writer *w, double t_s);
+
 /* POLICY: the compiled policy, the strong level, then each action's probability threshold and
  * measured trip level. */
 void actions_log_policy(const policy_config *cfg, event_writer *w);
