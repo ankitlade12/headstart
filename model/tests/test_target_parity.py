@@ -4,7 +4,7 @@ for the trusted path, each with mono_ns added. The target log here is written by
 target's form, from the 2018 M7.2 device 006 lines that replay_scan printed when ticket 09 was
 built."""
 import target_parity
-from event_log import parse_line
+from log_text import parse as lines, without
 
 HOST = """\
 t=0.000     sensord  REPLAY     recording=2018-02-16-pinotepa-m7.2/006 samples=9017 origin_t=59.983
@@ -35,14 +35,6 @@ t=80.796    actiond  FIRE       action=elevator cause=override measured_g=0.1 mo
 t=80.796    actiond  FIRE       action=exits cause=override measured_g=0.1 mono_ns=111796150000
 t=299.956   sensord  END        samples=9017 mono_ns=330956000000
 """
-
-
-def lines(text):
-    return [parse_line(line) for line in text.splitlines()]
-
-
-def without(text, fragment):
-    return "".join(line + "\n" for line in text.splitlines() if fragment not in line)
 
 
 def test_a_target_log_with_the_host_replays_lines_matches():

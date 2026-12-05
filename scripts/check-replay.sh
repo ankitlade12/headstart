@@ -3,6 +3,7 @@
 # acceptance criteria). The guest boots in QEMU and replays the file in real time; then:
 #  - every event line carries the guest's mono_ns, and the lines of each kind are counted;
 #  - the trusted path's lines match the host replay of the same file (model/target_parity.py);
+#  - every action fired within 100 ms of its sample's due time (model/latency.py);
 #  - every event line also reached the system log (slog2);
 #  - detectd and actiond still run at their own priorities, 45 and 50: they receive on
 #    fixed-priority channels, so their clients' lower priorities never passed to them (ADR-0007).
@@ -45,6 +46,7 @@ check "$(grep -vqE ' mono_ns=[0-9]+$' "$EVENTS"; echo $(( $? == 0 )))" \
 echo "     $(awk '{ if (!($3 in n)) order[++k] = $3; n[$3]++ }
                END { for (i = 1; i <= k; i++) printf "%s %d%s", order[i], n[order[i]], (i < k) ? ", " : "" }' "$EVENTS")"
 python3 -I "$REPO/model/target_parity.py" "$EVENTS" "$REPLAY_FILE" || failed=1
+python3 -I "$REPO/model/latency.py" "$EVENTS" || failed=1
 slog2=$(console_text | sed -nE 's/^headstart: slog2 holds ([0-9]+)$/\1/p' | tail -1)
 check "$([[ "$slog2" == "$lines" ]]; echo $?)" "slog2 holds the same $lines lines (it holds ${slog2:-none})"
 check "$(console_text | grep -qE '^detectd +45f$'; echo $?)" "detectd still runs at priority 45 (FIFO)"

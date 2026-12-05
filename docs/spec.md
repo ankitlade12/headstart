@@ -348,7 +348,8 @@ headstart/
                              scan_triggers.py, event_log.py, features.py, export_c.py,
                              forecast_model.json, quiet_noise.py, quiet_hours.csv,
                              disturbances.py, noise_test.py, make_dataset.py,
-                             train_forecast.py, evaluate.py, target_parity.py (exist)
+                             train_forecast.py, evaluate.py, target_parity.py, latency.py
+                             (exist)
     tests/                   pytest (exists): replay files, converter, the trigger on the
                              committed recordings, Python and C parity, the exporter, the
                              false trigger test, the dataset, the fit, the evaluation's
@@ -384,7 +385,7 @@ Build and run, as the README will state them:
 | Build binaries and the image | Mac; runs in the `qnx-build` container | `scripts/build.sh`: `make ARCH=x86_64`, `make ARCH=aarch64le`, then `image/build-image.sh` runs `mkqnximage` in `build/image/x86_64` |
 | Boot | Mac | `scripts/boot.sh`: QEMU with the console on the terminal and the event log written to `build/qemu/events.log`; `--check` boots headless and checks the boot, and `--run <command>` boots headless and types a command at the guest's shell |
 | Run the demo | Guest console | `run_demo <recording>` |
-| Check a replay on the target | Mac | `scripts/check-replay.sh [recording]`: replays it on the guest, compares the event log with the host replay, and checks slog2 and the servers' priorities; `--fault` replays a test file with a sample that is not finite |
+| Check a replay on the target | Mac | `scripts/check-replay.sh [recording]`: replays it on the guest, compares the event log with the host replay, and checks the decision latency, slog2 and the servers' priorities; `--fault` replays a test file with a sample that is not finite |
 | Evidence run | Mac | `scripts/evidence.sh`: boots, replays every recording, saves the event logs to `docs/evidence/` |
 
 Deployment decisions:
@@ -475,7 +476,7 @@ Headstart is done when checks 1 to 6, 8 and 9 pass and their output is saved in 
 |---|---|---|---|
 | 1 | Every recording that reaches the strong level triggers before strong shaking arrives | Evidence run over the M7 earthquakes | All 7 such recordings trigger and confirm before their first strong sample; the detection rate (a confirmed trigger within 2 s of a clear P-wave pick) and the time to detection are reported |
 | 2 | No quiet noise, door slam or footsteps starts an Event, and no disturbance fires an action | Evidence run over at least 10 device-hours of quiet noise and every disturbance | Zero confirmed triggers on quiet noise, door slams and footsteps, and zero actions on every disturbance; the trucks' confirmed triggers (a known limit) and all withdrawn triggers are counted and reported |
-| 3 | Decisions are fast | `mono_ns` in the event log | Under 100 ms from a completed feature window, or a sample above a measured trip level, to the action's line |
+| 3 | Decisions are fast | `mono_ns` in the event log, read by `model/latency.py`: from the sample that fired each action being due to the action's line, with the due time taken early (the REPLAY line's `mono_ns` plus the sample's replay time, less the half millisecond that time is rounded to), so each latency is an upper bound | Under 100 ms from a completed feature window, or a sample above a measured trip level, to the action's line |
 | 4 | The forecast range is reported honestly | `model/evaluate.py`, leaving one earthquake out at a time | Coverage of the 80% range reported per earthquake; no pass threshold |
 | 5 | The gas valve never closes on weak shaking | Event log over every replayed recording | No gas line on any recording whose peak shaking stays below the strong level |
 | 6 | Killing any one process except the supervisor during a replay loses nothing | Kill each process in turn during the 2018 device 006 replay | Every action that fires in an uninterrupted replay still fires, none fires twice, and the process is back within 1 s |
