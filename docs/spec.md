@@ -325,7 +325,7 @@ headstart/
   LICENSE                    Apache 2.0 (exists)
   README.md                  what it is, build and run, evidence table, results (exists, stub)
   GLOSSARY.md                domain terms (exists)
-  Makefile                   host tests and tools (exist); QNX targets for x86_64 and aarch64le
+  Makefile                   host tests and tools, and QNX targets for x86_64 and aarch64le (exist)
   pyproject.toml, uv.lock    Python 3.12 environment for model/ (exists)
   src/
     common/                  replay_file.c, event_log.c and their headers (exist), protocol.h,
@@ -337,7 +337,8 @@ headstart/
     statusd/                 resource manager at /dev/headstart/status, reset devctl
     supervisor/              spawn, restart on death
     tools/                   replay_scan.c, the host replay tool, and forecast_model_file.c, the
-                             text model it can load (exist); hsctl, the reset command
+                             text model it can load; roundtrip.c, the QNX toolchain check (exist);
+                             hsctl, the reset command
     modeld/                  stretch: the advisor's network under a CPU budget
   include/generated/         forecast_coeffs.h (exists: the trained forecast)
   model/                     fetch_data.py, catalogue.py, common.py, earthquakes.csv,
@@ -354,8 +355,10 @@ headstart/
                              and synthetic/ (exist); raw downloads and cache/ stay untracked
   dashboard/                 index.html, headstart.mjs (its logic), bridge.py, fonts/ (Archivo,
                              SIL OFL 1.1) and tests/ (exist)
-  image/                     mkqnximage options and snippets, run_demo (runs on the guest)
-  scripts/                   setup-mac.sh (exists), build.sh, boot.sh, evidence.sh
+  image/                     build-image.sh, the mkqnximage snippets definitions.zz.custom and
+                             post_start.custom (exist), run_demo (runs on the guest)
+  scripts/                   setup-mac.sh, container.sh and container/Dockerfile,
+                             install-sdp.sh, build.sh, boot.sh (exist), evidence.sh
   tests/                     host tests (exist): check.h, noise.h, fixtures/tiny.hsr and one
                              test_*.c per C module
   docs/
@@ -375,8 +378,8 @@ Build and run, as the README will state them:
 | Model tests | Mac | `uv run pytest` |
 | Fetch and prepare data | Mac | `uv run python -I model/fetch_data.py`, then `pick_p.py` and `convert.py` the same way |
 | Train and export the forecast | Mac | `uv run python -I model/make_dataset.py`, then `train_forecast.py`, `export_c.py` and `evaluate.py` |
-| Build binaries and the image | Mac; runs in the `qnx-build` container | `scripts/build.sh`: `make ARCH=x86_64`, `make ARCH=aarch64le`, then `mkqnximage` in `image/` |
-| Boot | Mac | `scripts/boot.sh`: QEMU with the console on the terminal and the event log written to a file |
+| Build binaries and the image | Mac; runs in the `qnx-build` container | `scripts/build.sh`: `make ARCH=x86_64`, `make ARCH=aarch64le`, then `image/build-image.sh` runs `mkqnximage` in `build/image/x86_64` |
+| Boot | Mac | `scripts/boot.sh`: QEMU with the console on the terminal and the event log written to `build/qemu/events.log`; `--check` boots headless and checks the boot |
 | Run the demo | Guest console | `run_demo <recording>` |
 | Evidence run | Mac | `scripts/evidence.sh`: boots, replays every recording, saves the event logs to `docs/evidence/` |
 
@@ -396,17 +399,17 @@ Conventions:
 
 ## Mac setup
 
-The QNX host tools (qcc and mkqnximage) do not run on macOS, so the Mac builds inside an Ubuntu Docker container and boots the result with QEMU from Homebrew. `scripts/setup-mac.sh` walks through the one-time steps below. They follow the [QNX guide for macOS](https://qnx.software/en/blog/2026/how-to-use-macos-to-develop-for-qnx) for the SDP and the container, and the [resource manager codelab](https://github.com/DesignMaster-Solutions/qnx8-resmgr-codelab) (commit `d13f0fbda9b6`) for building and booting the image.
+QNX no longer offers its host tools (qcc and mkqnximage) or Software Center for macOS, so the Mac installs the SDP and builds inside an Ubuntu Docker container and boots the result with QEMU from Homebrew. `scripts/setup-mac.sh` walks through the one-time steps below. They follow the [resource manager codelab](https://github.com/DesignMaster-Solutions/qnx8-resmgr-codelab) (commit `d13f0fbda9b6`), which installs the SDP headless in a container, and adapt the [QNX guide for macOS](https://qnx.software/en/blog/2026/how-to-use-macos-to-develop-for-qnx), whose Software Center for macOS and docker-mac image are no longer usable (checked Dec 1, 2026).
 
 Install, in this order:
 
 1. **License.** Create a myQNX account and get the free noncommercial QNX 8.0 license at [qnx.com/getqnx](https://www.qnx.com/getqnx). Confirm it shows in the QNX License Manager.
 2. **Docker Desktop.** Install it and confirm the Hello World example runs.
 3. **QEMU.** `brew install qemu`.
-4. **QNX Software Center for macOS Hosts.** Download it from myQNX, log in and activate the license.
-5. **The SDP.** In Software Center choose Add Installation, select QNX Software Development Platform 8.0, and install to `/Users/<you>/qnx800`.
-6. **Linux host tools.** In Manage Installation, open the Available tab, search for Host Tools and install QNX SDP Host Tools (Linux 64 bit).
-7. **Build container.** Get the files from [gitlab.com/qnx/projects/docker-mac](https://gitlab.com/qnx/projects/docker-mac). Run `docker-build-qnx-image.sh`, then `docker-create-container.sh`. Confirm a container named `qnx-build` is running. Its image is based on Ubuntu 20.04, which SDP 8.0 no longer supports, and one report says it no longer builds; if it fails, use the fallback below.
+4. **Build container.** Run `scripts/container.sh`. It builds an Ubuntu 24.04 image from `scripts/container/Dockerfile` and starts a container named `qnx-build` with the Mac's home folder mounted at the same `/home/<you>` path, so the tools find the SDP, the licence in `~/.qnx` and the repo. The image follows QNX's [docker-mac](https://gitlab.com/qnx/projects/docker-mac) scripts, whose Ubuntu 20.04 image SDP 8.0 no longer supports and which no longer builds (its Python 3.11 package source dropped 20.04; checked Dec 1, 2026). `scripts/container.sh run <command>` runs a command in it with the SDP environment set.
+5. **QNX Software Center for Linux.** From myQNX, download QNX Software Center for Linux Hosts (`qnx-setup-*-linux.run`) to a folder under your home. myQNX no longer offers a macOS version.
+6. **The SDP.** Run `scripts/install-sdp.sh <installer>` in a terminal. In the container, it unpacks Software Center without running it, fetches the licence deployed to your myQNX account, activates it, and installs QNX SDP 8.0 with its Linux host tools into `~/qnx800` (3.6 GB; about an hour under emulation). It asks for your myQNX email and password, which go only to QNX's installer.
+7. **Check.** `scripts/build.sh`, then `scripts/boot.sh --check`: QNX boots and two processes exchange a message.
 8. **VS Code (optional).** Visual Studio Code with the QNX Toolkit extension.
 
 The container sees the Mac's home folder at `/home/<you>`, so the repo must live under the home folder, and paths inside the container start with `/home/<you>`. `setup-mac.sh` records the SDP path and the container name in a local `.env` file.
@@ -419,16 +422,15 @@ Daily loop:
 | Boot | Mac | `scripts/boot.sh` |
 | Run | Guest console | `run_demo <recording>` |
 
-`scripts/boot.sh` starts from the codelab's QEMU command, which runs with no network, and adds a user-mode network forward bound to 127.0.0.1 and a second serial port for the event log.
+`scripts/boot.sh` starts from the codelab's QEMU command, which runs with no network, and adds a second serial port for the event log. The guest needs no network: the console and the event log are serial ports, so nothing is forwarded. The stock image starts its serial driver with no ports named, and under QEMU the second port then sends only one byte, so `image/definitions.zz.custom` names both ports and their interrupts.
 
 Known issues:
 
 - On Apple silicon the container emulates an x86 host, so builds are slower than on Linux.
 - The x86_64 guest is also emulated on Apple silicon, by QEMU's software emulator (TCG). Do not quote its timing as hardware numbers.
-- Software Center may report that `qnx800/host/darwin/x86_64` is not a directory. The QNX guide says to ignore it.
 - Some Macs flag Docker components as malware. The workaround is in [issue 7520 of the docker/for-mac repo](https://github.com/docker/for-mac/issues/7520).
 
-Fallback: if QNX is not booting on the Mac by 6 pm on Monday, switch to the codelab's route: an Ubuntu 24.04 container with a headless SDP install (`qnxsoftwarecenter_clt -cleanInstall -installBaseline com.qnx.qnx800`). The last resort is an Ubuntu x86 machine in the cloud. [One entrant](https://github.com/DrAhmed7887/hack-qnx) ran QNX 8.0 under QEMU in a GitHub Codespace, though how they installed the SDP there is not published.
+Fallback: the codelab's headless route is now the main route. If the container route fails, the last resort is an Ubuntu x86 machine in the cloud. [One entrant](https://github.com/DrAhmed7887/hack-qnx) ran QNX 8.0 under QEMU in a GitHub Codespace, though how they installed the SDP there is not published.
 
 ## Team and five day plan
 
@@ -538,12 +540,11 @@ Video script, under three minutes:
 
 ## Risks and fallbacks
 
-The biggest risk is the Mac toolchain on Monday. Each risk below has a mitigation.
+The biggest risk was the Mac toolchain. It was retired on Dec 4, when the image first built and booted on the Mac. Each risk below has a mitigation.
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| QNX does not build or boot on the Mac by 6 pm Monday | Whole schedule slides | Ubuntu 24.04 container with a headless SDP install; then a cloud Ubuntu machine |
-| docker-mac's Ubuntu 20.04 image no longer builds | Lost setup time | The same Ubuntu 24.04 container |
+| QNX does not build or boot on the Mac | Whole schedule slides | Retired on Dec 4: the Ubuntu 24.04 container installs the SDP headless and builds the image, and QEMU boots it. The fallback was a cloud Ubuntu machine |
 | The QNX license or the SDP download is slow | Lost setup time | Request the license and start the download on Sunday night |
 | Early forecasts are wide (about a factor of 4 at 0.5 s) | The alarm fires on some weak shaking | Thresholds stay fixed, and the README reports each action's outcomes |
 | Only 7 recordings from 3 earthquakes reach strong shaking | Strong-shaking results are case studies, not rates | Report per earthquake, and train on moderate earthquakes too |

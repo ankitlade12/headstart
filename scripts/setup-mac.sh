@@ -158,7 +158,7 @@ TOTAL_STAGES=8
 # Values land in the repo's .env (gitignored), whatever folder this runs from.
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="$REPO_ROOT/.env"
-MAC_GUIDE="https://qnx.software/en/blog/2026/how-to-use-macos-to-develop-for-qnx"
+QSC_DOWNLOAD="https://www.qnx.com/download/group.html?programid=29178" # myQNX: QNX Software Center
 
 banner "Headstart: QNX SDP 8.0 toolchain on macOS"
 
@@ -170,7 +170,7 @@ open_url "https://www.qnx.com/getqnx"
 step "Sign in to myQNX, or create an account."
 step "Request the free non-commercial QNX 8.0 license."
 step "Open the QNX License Manager in your account and check the license is listed."
-note "Your myQNX password goes into the browser and Software Center only, never here."
+note "Your myQNX password goes only into the browser and, in stage 6, a hidden prompt for QNX's installer."
 pause "Press Enter once the license shows in the License Manager"
 
 # ── 2 ─────────────────────────────────────────────────────────────────────
@@ -200,68 +200,65 @@ else
 fi
 
 # ── 4 ─────────────────────────────────────────────────────────────────────
-stage "QNX Software Center for macOS hosts"
-say "The QNX guide for macOS links the Software Center download."
-open_url "$MAC_GUIDE"
-step "From myQNX, download QNX Software Center for macOS Hosts and install it."
-step "Open Software Center and log in with your myQNX account."
-step "Activate the QNX 8.0 license when Software Center asks."
-pause "Press Enter once Software Center is logged in with the license active"
-
-# ── 5 ─────────────────────────────────────────────────────────────────────
-stage "QNX SDP 8.0"
-step "In Software Center choose Add Installation."
-step "Select QNX Software Development Platform 8.0."
-step "Install it to $HOME/qnx800 (the path the build scripts expect)."
-note "If Software Center reports qnx800/host/darwin/x86_64 is not a directory, ignore it: the QNX guide says so."
-ask QNX_SDP_DIR "SDP folder, Enter for $HOME/qnx800:" || true
-QNX_SDP_DIR="${QNX_SDP_DIR:-$HOME/qnx800}"
-if [[ -f "$QNX_SDP_DIR/qnxsdp-env.sh" ]]; then
-  write_env QNX_SDP_DIR "$QNX_SDP_DIR"
-else
-  warn "No qnxsdp-env.sh in $QNX_SDP_DIR yet. Re-run this wizard once the install finishes."
-  SKIPPED+=("SDP 8.0 install at $QNX_SDP_DIR")
-fi
-pause
-
-# ── 6 ─────────────────────────────────────────────────────────────────────
-stage "QNX SDP Host Tools (Linux 64 bit)"
-say "The build runs in an Ubuntu container, so it needs the Linux host tools."
-step "In Software Center open Manage Installation, then the Available tab."
-step "Search for Host Tools and install QNX SDP Host Tools (Linux 64 bit)."
-pause "Press Enter once the install finishes"
-if [[ -d "$QNX_SDP_DIR/host/linux/x86_64" ]]; then
-  say "Found $QNX_SDP_DIR/host/linux/x86_64."
-else
-  warn "No $QNX_SDP_DIR/host/linux/x86_64 yet."
-  SKIPPED+=("Linux host tools under $QNX_SDP_DIR/host/linux/x86_64")
-fi
-pause
-
-# ── 7 ─────────────────────────────────────────────────────────────────────
 stage "Build container (qnx-build)"
-say "QNX publishes Docker scripts that build QNX code on a Mac."
-ask DOCKER_MAC_DIR "Folder for the docker-mac scripts, outside this repo, Enter for $HOME/qnx-docker-mac:" || true
-DOCKER_MAC_DIR="${DOCKER_MAC_DIR:-$HOME/qnx-docker-mac}"
-if [[ ! -d "$DOCKER_MAC_DIR/.git" ]]; then
-  if confirm "Clone https://gitlab.com/qnx/projects/docker-mac into $DOCKER_MAC_DIR?"; then
-    git clone https://gitlab.com/qnx/projects/docker-mac.git "$DOCKER_MAC_DIR"
-  fi
+say "The QNX tools run on Linux x86_64 only, so they run in a container that sees your home folder."
+note "QNX's docker-mac image is based on Ubuntu 20.04, which SDP 8.0 no longer supports, and it no"
+note "longer builds (its Python 3.11 PPA dropped 20.04). scripts/container.sh builds an Ubuntu 24.04"
+note "image from scripts/container/Dockerfile instead, and starts the qnx-build container."
+note "On Apple silicon the container emulates an x86 host, so the first build takes a few minutes."
+if confirm "Build the image and start the qnx-build container now?"; then
+  "$REPO_ROOT/scripts/container.sh" || warn "scripts/container.sh failed: read its output above."
 fi
-[[ -d "$DOCKER_MAC_DIR" ]] && write_env DOCKER_MAC_DIR "$DOCKER_MAC_DIR"
-step "Read $DOCKER_MAC_DIR/README.md for the arguments its scripts expect."
-step "From that folder run ./docker-build-qnx-image.sh, then ./docker-create-container.sh."
-note "On Apple silicon the container emulates an x86 host, so the image build is slow."
-warn "Known risk: the docker-mac image is based on Ubuntu 20.04, which SDP 8.0 no longer supports,"
-warn "and one report says it no longer builds. If it fails, stop here and note the error: the fallback"
-warn "is an Ubuntu 24.04 container with a headless SDP install (docs/research/qnx-8-platform.md, section 12)."
-pause "Press Enter once both scripts have finished"
 if docker ps --filter "name=^qnx-build$" --format '{{.Names}}' 2>/dev/null | grep -qx qnx-build; then
   say "Container qnx-build is running."
   write_env QNX_BUILD_CONTAINER "qnx-build"
 else
   warn "No running container named qnx-build."
-  SKIPPED+=("start the qnx-build container (docker-create-container.sh)")
+  SKIPPED+=("start the qnx-build container (scripts/container.sh)")
+fi
+pause
+
+# ── 5 ─────────────────────────────────────────────────────────────────────
+stage "QNX Software Center for Linux"
+say "QNX no longer offers Software Center for macOS. Its Linux version runs in the container."
+open_url "$QSC_DOWNLOAD"
+step "Log in to myQNX and download QNX Software Center for Linux Hosts (qnx-setup-*-linux.run)."
+note "Save it anywhere under $HOME, so the container can see it. Do not run it on the Mac."
+ask QSC_INSTALLER "Path to the qnx-setup-*-linux.run file:" || true
+QSC_INSTALLER="${QSC_INSTALLER/#\~/$HOME}" # a typed ~ is not expanded by read
+pause
+
+# ── 6 ─────────────────────────────────────────────────────────────────────
+stage "QNX SDP 8.0"
+say "scripts/install-sdp.sh installs the SDP, with its Linux host tools, into $HOME/qnx800 from the"
+say "container: it fetches the licence deployed to your myQNX account and activates it first."
+note "It asks for your myQNX email and password, which go only to QNX's installer in the container."
+note "The download is a few GB; under emulation the install takes about an hour."
+if [[ -f "$HOME/qnx800/qnxsdp-env.sh" ]]; then
+  say "QNX SDP 8.0 is already installed in $HOME/qnx800."
+elif [[ -n "${QSC_INSTALLER:-}" ]] && confirm "Install QNX SDP 8.0 now?"; then
+  "$REPO_ROOT/scripts/install-sdp.sh" "$QSC_INSTALLER" || warn "scripts/install-sdp.sh failed: read its output above."
+fi
+if [[ -f "$HOME/qnx800/qnxsdp-env.sh" && -d "$HOME/qnx800/host/linux/x86_64" ]]; then
+  say "Found the SDP and its Linux host tools in $HOME/qnx800."
+  write_env QNX_SDP_DIR "$HOME/qnx800"
+else
+  warn "No complete SDP in $HOME/qnx800 yet."
+  SKIPPED+=("install QNX SDP 8.0 with scripts/install-sdp.sh")
+fi
+pause
+
+# ── 7 ─────────────────────────────────────────────────────────────────────
+stage "Build and boot check"
+say "scripts/build.sh compiles for QNX in the container and builds the QEMU image;"
+say "scripts/boot.sh --check boots it headless and checks a message round trip."
+if [[ -f "$HOME/qnx800/qnxsdp-env.sh" ]] && confirm "Build and boot-check now?"; then
+  if "$REPO_ROOT/scripts/build.sh" && "$REPO_ROOT/scripts/boot.sh" --check; then
+    say "QNX builds and boots on this Mac."
+  else
+    warn "The build or the boot check failed: read the output above."
+    SKIPPED+=("scripts/build.sh and scripts/boot.sh --check")
+  fi
 fi
 pause
 

@@ -1,0 +1,8 @@
+// mkqnximage definitions snippet, named to sort after the stock definitions.type_qemu, since
+// mkqnximage concatenates the definitions files in name order and the last definition wins.
+// The stock x86_64 image starts one "devc-ser8250 -e" with no
+// ports, which leaves the second serial port (the event log, ADR-0005) unable to send more than a
+// byte under QEMU. Name both ports with their interrupts: COM1 stays the console in edit mode; COM2
+// is raw, with no flow control, for the event lines.
+#undef __DEVC_OPTS__
+#define __DEVC_OPTS__ 0x3f8,4 -E -S -F 0x2f8,3

@@ -1,0 +1,7 @@
+# mkqnximage post_start snippet: ksh commands the image runs at the end of startup.
+# The "headstart:" lines are what scripts/boot.sh --check looks for on the console.
+echo "headstart: booted $(uname -sr)"
+/system/bin/roundtrip serve &
+/system/bin/roundtrip send ping
+/system/bin/roundtrip send pong
+echo "headstart: ready"

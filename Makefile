@@ -1,10 +1,14 @@
 # Headstart build
-#   make test    host build of the plain-C logic and the host tests (macOS or Linux)
-#   make tools   host tools the model pipeline and its tests run (build/host/replay_scan)
-# QNX 8.0 targets (make ARCH=x86_64 | aarch64le) arrive with the first QNX process.
+#   make test              host build of the plain-C logic and the host tests (macOS or Linux)
+#   make tools             host tools the model pipeline and its tests run (build/host/replay_scan)
+#   make ARCH=x86_64       QNX 8.0 programs into build/x86_64/, with qcc in the qnx-build
+#   make ARCH=aarch64le    container (scripts/build.sh runs it); aarch64le the same way
 
+QNX_ARCHS := x86_64 aarch64le
 ifneq ($(ARCH),)
-$(error ARCH=$(ARCH): the QNX targets are not written yet; "make test" runs the host tests)
+ifeq ($(filter $(ARCH),$(QNX_ARCHS)),)
+$(error ARCH=$(ARCH): the QNX targets are x86_64 and aarch64le)
+endif
 endif
 
 # Sanitizer findings abort the test binary, so a host test with undefined behaviour fails.
@@ -16,8 +20,12 @@ HOST_BUILD  := build/host
 TESTS := test_trigger test_policy test_replay_file test_filter test_shaking test_features \
          test_forecast test_detector test_event_log test_forecast_model_file
 
-.PHONY: test tools clean
+.PHONY: test tools qnx programs clean
+ifeq ($(ARCH),)
 .DEFAULT_GOAL := test
+else
+.DEFAULT_GOAL := qnx
+endif
 
 test: $(TESTS:%=$(HOST_BUILD)/%)
 	@for t in $^; do echo "== $$t"; $$t || exit 1; done
@@ -85,6 +93,24 @@ $(HOST_BUILD)/replay_scan: src/tools/replay_scan.c src/tools/forecast_model_file
 	$(HOST_CC) $(HOST_CFLAGS) -Isrc -Iinclude -o $@ $(filter %.c,$^) -lm
 
 $(HOST_BUILD):
+	mkdir -p $@
+
+# QNX targets (spec: Conventions): C11 with -D_QNX_SOURCE, warnings as errors.
+QNX_CC       := qcc -Vgcc_nto$(ARCH)
+QNX_CFLAGS   := -std=c11 -D_QNX_SOURCE -Wall -Wextra -Werror -O2
+QNX_BUILD    := build/$(ARCH)
+QNX_PROGRAMS := roundtrip
+
+qnx: $(QNX_PROGRAMS:%=$(QNX_BUILD)/%)
+
+# image/build-image.sh puts these in the image.
+programs:
+	@echo $(QNX_PROGRAMS)
+
+$(QNX_BUILD)/roundtrip: src/tools/roundtrip.c | $(QNX_BUILD)
+	$(QNX_CC) $(QNX_CFLAGS) -o $@ $(filter %.c,$^)
+
+$(QNX_BUILD):
 	mkdir -p $@
 
 clean:

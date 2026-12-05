@@ -84,11 +84,21 @@ Once the QNX processes write their event lines (not built yet), `python3 -I dash
 
 ## Set up a Mac for QNX 8.0
 
-The QNX host tools do not run on macOS, so the build runs in an Ubuntu Docker container and the image boots in QEMU. A setup script walks you through the steps that need a person (license, Software Center, SDP, build container):
+QNX no longer offers its host tools or Software Center for macOS, so the SDP is installed and the code is built in an Ubuntu Docker container, and the image boots in QEMU from Homebrew. A setup script walks you through the one-time steps, including the ones that need you (the myQNX licence and the Software Center download):
 
 ```sh
 scripts/setup-mac.sh
 ```
+
+Then, each time:
+
+```sh
+scripts/build.sh          # compile for QNX 8.0 in the container and build the QEMU x86_64 image
+scripts/boot.sh           # boot it: the console is this terminal (Ctrl-A X quits); the event log goes to build/qemu/events.log
+scripts/boot.sh --check   # or boot headless and check it: QNX boots and two processes exchange a message
+```
+
+Built with QNX SDP 8.0.0 (the 8.0.0 baseline with the package updates of Dec 4, 2026; the guest kernel reports 8.0.0) and qcc with GCC 12.2.0. The target is QEMU x86_64; `make ARCH=aarch64le` cross-compiles the same programs for aarch64le. On Apple silicon both the container and the x86_64 guest run under emulation, so timings are not hardware numbers.
 
 ## License and data
 
