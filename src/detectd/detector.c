@@ -32,6 +32,8 @@ void detector_reset(detector *d) {
 
 bool detector_armed(const detector *d) { return trigger_warmed_up(&d->trig); }
 
+float detector_window_s(const detector *d, int window) { return d->model->window_s[window]; }
+
 detector_output detector_push(detector *d, const float sample[3]) {
     detector_output out = {.window = -1};
     /* The trigger first: on the trigger sample the windows start and the offsets are held, so

@@ -61,13 +61,14 @@ replay_status replay_next(replay_reader *r, float *t, float sample[3]) {
     unsigned char b[REPLAY_ROW_BYTES];
     if (fread(b, 1, sizeof b, r->f) != sizeof b) return REPLAY_BAD;
     *t = le_float(b);
-    for (int k = 0; k < 3; k++) {
-        sample[k] = le_float(b + 4 + 4 * k);
-        if (!isfinite(sample[k])) return REPLAY_BAD;
-    }
     bool in_order = r->rows_read == 0 ? *t == 0.0f : *t > r->last_t;
     if (!isfinite(*t) || !in_order) return REPLAY_BAD;
     r->last_t = *t;
     r->rows_read++;
-    return REPLAY_ROW;
+    bool finite = true;
+    for (int k = 0; k < 3; k++) {
+        sample[k] = le_float(b + 4 + 4 * k);
+        finite = finite && isfinite(sample[k]);
+    }
+    return finite ? REPLAY_ROW : REPLAY_FAULT;
 }

@@ -50,4 +50,7 @@ void detector_reset(detector *d);
 /* Whether the trigger's warm-up is over. */
 bool detector_armed(const detector *d);
 
+/* The length of feature window `window` (detector_output.window), in seconds. */
+float detector_window_s(const detector *d, int window);
+
 #endif

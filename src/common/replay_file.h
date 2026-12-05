@@ -44,9 +44,11 @@ typedef struct {
 } replay_reader;
 
 typedef enum {
-    REPLAY_ROW, /* one sample was read: finite, and later than the one before */
-    REPLAY_END, /* every row the header promises was read, and nothing follows them */
-    REPLAY_BAD, /* the file breaks a rule of the format: it cannot be trusted from here on */
+    REPLAY_ROW,   /* one sample was read: finite, and later than the one before */
+    REPLAY_FAULT, /* one row was read, later than the one before, but a value is not finite: a
+                     sensor fault. The sample must not be used; the rows after it still read */
+    REPLAY_END,   /* every row the header promises was read, and nothing follows them */
+    REPLAY_BAD,   /* the file breaks a rule of the format: it cannot be trusted from here on */
 } replay_status;
 
 /* Reads and checks the header. Returns false, with a reason in *why, if the file is not a
@@ -54,7 +56,7 @@ typedef enum {
 bool replay_open(replay_reader *r, FILE *f, const char **why);
 
 /* The next sample: its time in seconds after the first sample, then vertical and the two
- * horizontal axes in gal. */
+ * horizontal axes in gal. On REPLAY_FAULT, *t is the row's time and sample is not to be used. */
 replay_status replay_next(replay_reader *r, float *t, float sample[3]);
 
 #endif

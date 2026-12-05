@@ -80,7 +80,7 @@ python3 -I dashboard/bridge.py scan data/replay/2020-06-23-oaxaca-m7.4/001.hsr
 # then open http://127.0.0.1:8000/
 ```
 
-Once the QNX processes write their event lines (not built yet), `python3 -I dashboard/bridge.py live <serial log file>` will follow the log as QEMU writes it, waiting for the file and starting again from its top when a reboot truncates it. The page uses the Archivo typeface under the SIL Open Font License 1.1 ([dashboard/fonts/OFL.txt](dashboard/fonts/OFL.txt)).
+To watch a replay on the QNX target, `python3 -I dashboard/bridge.py live build/qemu/events.log` follows the event log as QEMU writes it, waiting for the file and starting again from its top when a reboot truncates it. The page uses the Archivo typeface under the SIL Open Font License 1.1 ([dashboard/fonts/OFL.txt](dashboard/fonts/OFL.txt)).
 
 ## Set up a Mac for QNX 8.0
 
@@ -97,6 +97,8 @@ scripts/build.sh          # compile for QNX 8.0 in the container and build the Q
 scripts/boot.sh           # boot it: the console is this terminal (Ctrl-A X quits); the event log goes to build/qemu/events.log
 scripts/boot.sh --check   # or boot headless and check it: QNX boots and two processes exchange a message
 ```
+
+At the guest's shell, `run_demo 2018-02-16-pinotepa-m7.2/006` replays that recording through sensord, detectd and actiond in real time, and `run_demo` alone lists the recordings in the image. Replay one recording per boot for now: until the reset command is built, a second replay would find the first one's Event still in force. `scripts/check-replay.sh [recording]` does the same headless and checks the target's event lines against the host replay of the same file; `--fault` checks that a sample that is not finite is skipped.
 
 Built with QNX SDP 8.0.0 (the 8.0.0 baseline with the package updates of Dec 4, 2026; the guest kernel reports 8.0.0) and qcc with GCC 12.2.0. The target is QEMU x86_64; `make ARCH=aarch64le` cross-compiles the same programs for aarch64le. On Apple silicon both the container and the x86_64 guest run under emulation, so timings are not hardware numbers.
 

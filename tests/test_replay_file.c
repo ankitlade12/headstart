@@ -77,9 +77,24 @@ static void a_file_that_is_not_a_replay_file_is_refused(void) {
     if (f) fclose(f);
 }
 
-static void a_non_finite_sample_is_bad(void) {
+static void a_non_finite_value_is_a_sensor_fault_and_the_rows_after_it_still_read(void) {
     FILE *f = fixture_copy(FIXTURE_BYTES, REPLAY_HEADER_BYTES + REPLAY_ROW_BYTES + 8,
                            FLOAT_NAN, 4);
+    replay_reader r;
+    const char *why = NULL;
+    CHECK(f != NULL && replay_open(&r, f, &why));
+    if (!f) return;
+    float t, sample[3];
+    CHECK(replay_next(&r, &t, sample) == REPLAY_ROW && t == 0.0f);
+    CHECK(replay_next(&r, &t, sample) == REPLAY_FAULT && t == 0.032f);
+    CHECK(replay_next(&r, &t, sample) == REPLAY_ROW && t == 0.105f);
+    CHECK(sample[0] == 3.0e-3f && sample[1] == 4.0f && sample[2] == -8.0f);
+    CHECK(replay_next(&r, &t, sample) == REPLAY_END);
+    fclose(f);
+}
+
+static void a_time_that_is_not_finite_is_bad(void) {
+    FILE *f = fixture_copy(FIXTURE_BYTES, REPLAY_HEADER_BYTES + REPLAY_ROW_BYTES, FLOAT_NAN, 4);
     long rows;
     CHECK(f != NULL && read_to_the_end(f, &rows) == REPLAY_BAD && rows == 1);
     if (f) fclose(f);
@@ -117,7 +132,8 @@ static void bytes_after_the_last_row_are_bad(void) {
 int main(void) {
     RUN(the_python_fixture_reads_back_field_by_field);
     RUN(a_file_that_is_not_a_replay_file_is_refused);
-    RUN(a_non_finite_sample_is_bad);
+    RUN(a_non_finite_value_is_a_sensor_fault_and_the_rows_after_it_still_read);
+    RUN(a_time_that_is_not_finite_is_bad);
     RUN(a_time_that_does_not_increase_is_bad);
     RUN(a_short_row_is_bad);
     RUN(fewer_rows_than_the_header_says_is_bad);

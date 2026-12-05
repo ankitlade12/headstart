@@ -220,6 +220,7 @@ Rules that hold in every case:
 - An action that has fired stays fired until the next reset.
 - The reset command clears every latch at once. There is no automatic re-arm ([ADR-0004](adr/0004-reset-by-command.md)).
 - A forecast that arrives late or not at all changes nothing already fired. Until the first forecast, only the override can fire.
+- On a sample that brings both a forecast and measured shaking, actiond applies the measured shaking first, so the override is the cause of an action that both would fire. The host replay does the same.
 - Thresholds and trip levels live in one place, `src/actiond/policy_config.h`, so a building owner can trade false alarms against seconds gained. A rebuild applies a change.
 
 ## QNX features used
@@ -272,6 +273,7 @@ Replay file format (written by `model/replay_file.py`, read by `src/common/repla
 
 - **Header.** Magic `HSR1`, format version, the sensor's nominal sample rate, sample count, the time of the first sample, the earthquake's origin, axis order with the vertical axis first, units (gal), recording id, and a flag for a recording that ends early (before the fetched window ends), whose peak shaking may be missing.
 - **Rows.** Four little-endian float32 values: the sample's time in seconds after the first sample, then the vertical and the two horizontal axes. Times start at 0 and strictly increase, and every value is finite.
+- **Reading.** A sample with a value that is not finite is a sensor fault, not a broken file: sensord skips it, with a FAULT line at its time, so it never reaches detectd, and the replay goes on (decided on Dec 5, 2026). A row that breaks any other rule ends the replay, since nothing after it can be trusted. sensord also refuses a replay file whose nominal rate is not 31.25 Hz, the rate detectd counts samples at.
 - **Times.** Every sample keeps its value and its device-clock time; nothing is resampled. A gap longer than 0.5 s splits a recording, and the replay file keeps the stretch that holds the origin (for quiet noise, the longest stretch). A replay file starts at least 20 s before its earthquake's origin (most start 60 s before), so the trigger has warmed up before any wave arrives; a recording that cannot is skipped.
 
 Rules:
@@ -312,7 +314,7 @@ t=20.811  actiond  FIRE      action=exits cause=override measured_g=0.085
 
 Each line carries the replay time `t` in seconds from the start of the recording, and the guest's monotonic time in nanoseconds (`mono_ns`, left out above) for latency.
 
-On the target the lines are REPLAY (recording, samples, origin_t), ARMED, TRIGGER, CONFIRMED and WITHDRAWN (sample), FORECAST (window, median_g, sigma), STRONG (measured_g), FIRE (action, cause, and p or measured_g), RESET, and the supervisor's SPAWN and RESTART (process) for each process it starts or restarts. `src/common/event_log.c` formats every line, `src/common/log.c` adds `mono_ns` and writes it ([ADR-0005](adr/0005-event-log-on-serial-port.md)), and `model/event_log.py` reads them. On the Mac, `build/host/replay_scan` writes detectd's and actiond's lines for any replay file, without `mono_ns`, plus three that training needs: FEATURES (window, sample and the five features) with each FORECAST, then END and PEAK (the largest measured shaking of the recording, and once an Event has started, `event_peak_g`, the largest from its trigger sample on). `replay_scan --policy` prints the compiled policy as one POLICY line.
+On the target the lines are REPLAY (recording, samples, origin_t), FAULT (sample: a sample with a value that is not finite, skipped before it reaches detectd), END (samples: the rows replayed, fewer than REPLAY's count only if a row broke the replay file's rules), ARMED, then TRIGGER, CONFIRMED and WITHDRAWN (sample), FORECAST (window, median_g, sigma), STRONG (measured_g, sample), FIRE (action, cause, and p or measured_g), RESET, and the supervisor's SPAWN and RESTART (process) for each process it starts or restarts. `src/common/event_log.c` formats every line, `src/common/log.c` adds `mono_ns` and writes it ([ADR-0005](adr/0005-event-log-on-serial-port.md)), and `model/event_log.py` reads them. What each process writes is decided once, in `src/sensord/replay_log.c`, `src/detectd/detector_log.c` and `src/actiond/actions.c`, which write through `log.c` on the target and to standard output on the Mac. On the Mac, `build/host/replay_scan` runs them for any replay file and writes the same lines without `mono_ns`, plus two that training needs: FEATURES (window, sample and the five features) with each FORECAST, and PEAK after END (the largest measured shaking of the recording, and once an Event has started, `event_peak_g`, the largest from its trigger sample on). `scripts/check-replay.sh` replays a recording on the target and checks with `model/target_parity.py` that each process wrote the host replay's lines, in its own order: lines of different processes can interleave, since the processes run at once on two CPUs. `replay_scan --policy` prints the compiled policy as one POLICY line.
 
 Video rule: no third party logos or copyrighted music may appear, so record only this page and the terminal.
 
@@ -328,12 +330,12 @@ headstart/
   Makefile                   host tests and tools, and QNX targets for x86_64 and aarch64le (exist)
   pyproject.toml, uv.lock    Python 3.12 environment for model/ (exists)
   src/
-    common/                  replay_file.c, event_log.c and their headers (exist), protocol.h,
-                             ipc.c, log.c
-    sensord/                 replays a recording on absolute deadlines
-    detectd/                 detector.c, trigger.c, filter.c, shaking.c, features.c, forecast.c
-                             and their headers (exist), the QNX main loop
-    actiond/                 policy, policy_config.h, latch store
+    common/                  replay_file.c, event_log.c, protocol.h, ipc.c and log.c (exist)
+    sensord/                 main.c, which replays a recording on absolute deadlines, and
+                             replay_log.c, its event lines (exist)
+    detectd/                 detector.c, trigger.c, filter.c, shaking.c, features.c, forecast.c,
+                             detector_log.c and the QNX main loop, main.c (exist)
+    actiond/                 policy.c, policy_config.h, actions.c and main.c (exist); latch store
     statusd/                 resource manager at /dev/headstart/status, reset devctl
     supervisor/              spawn, restart on death
     tools/                   replay_scan.c, the host replay tool, and forecast_model_file.c, the
@@ -346,7 +348,7 @@ headstart/
                              scan_triggers.py, event_log.py, features.py, export_c.py,
                              forecast_model.json, quiet_noise.py, quiet_hours.csv,
                              disturbances.py, noise_test.py, make_dataset.py,
-                             train_forecast.py, evaluate.py (exist)
+                             train_forecast.py, evaluate.py, target_parity.py (exist)
     tests/                   pytest (exists): replay files, converter, the trigger on the
                              committed recordings, Python and C parity, the exporter, the
                              false trigger test, the dataset, the fit, the evaluation's
@@ -356,9 +358,10 @@ headstart/
   dashboard/                 index.html, headstart.mjs (its logic), bridge.py, fonts/ (Archivo,
                              SIL OFL 1.1) and tests/ (exist)
   image/                     build-image.sh, the mkqnximage snippets definitions.zz.custom and
-                             post_start.custom (exist), run_demo (runs on the guest)
+                             post_start.custom, and run_demo, which runs on the guest (exist)
   scripts/                   setup-mac.sh, container.sh and container/Dockerfile,
-                             install-sdp.sh, build.sh, boot.sh (exist), evidence.sh
+                             install-sdp.sh, build.sh, boot.sh, check-replay.sh (exist),
+                             evidence.sh
   tests/                     host tests (exist): check.h, noise.h, fixtures/tiny.hsr and one
                              test_*.c per C module
   docs/
@@ -379,13 +382,15 @@ Build and run, as the README will state them:
 | Fetch and prepare data | Mac | `uv run python -I model/fetch_data.py`, then `pick_p.py` and `convert.py` the same way |
 | Train and export the forecast | Mac | `uv run python -I model/make_dataset.py`, then `train_forecast.py`, `export_c.py` and `evaluate.py` |
 | Build binaries and the image | Mac; runs in the `qnx-build` container | `scripts/build.sh`: `make ARCH=x86_64`, `make ARCH=aarch64le`, then `image/build-image.sh` runs `mkqnximage` in `build/image/x86_64` |
-| Boot | Mac | `scripts/boot.sh`: QEMU with the console on the terminal and the event log written to `build/qemu/events.log`; `--check` boots headless and checks the boot |
+| Boot | Mac | `scripts/boot.sh`: QEMU with the console on the terminal and the event log written to `build/qemu/events.log`; `--check` boots headless and checks the boot, and `--run <command>` boots headless and types a command at the guest's shell |
 | Run the demo | Guest console | `run_demo <recording>` |
+| Check a replay on the target | Mac | `scripts/check-replay.sh [recording]`: replays it on the guest, compares the event log with the host replay, and checks slog2 and the servers' priorities; `--fault` replays a test file with a sample that is not finite |
 | Evidence run | Mac | `scripts/evidence.sh`: boots, replays every recording, saves the event logs to `docs/evidence/` |
 
 Deployment decisions:
 
-- Binaries, `run_demo` and the replay files are built into the image with mkqnximage. Nothing is copied in after boot.
+- Binaries, `run_demo` and the replay files are built into the image with mkqnximage, with one test file for the sensor-fault check: the test fixture with a sample that is not finite. Nothing is copied in after boot.
+- Until the reset command lands, each boot replays one recording: a second replay would find the Event of the first still in force, with its latches held.
 - The serial console is the primary channel, and SSH is not required. Any QEMU port forward binds to 127.0.0.1, because the development image has default passwords.
 - The demo runs as root, because statusd's resource manager needs the path-space ability.
 
@@ -484,7 +489,7 @@ Test layers:
 - **Model tests.** Python checks that the split is by earthquake, and that the C features and forecast match Python on the same recordings within a relative tolerance of 1e-4 (`uv run pytest`, which also runs the dashboard bridge's tests).
 - **Dashboard tests.** The page's logic, from event lines to what each panel shows, on a real event log (`node --test dashboard/tests/headstart.test.mjs`).
 - **Target tests.** Evidence runs on QNX, with one event log per recording.
-- **Fault tests.** Process kills during a replay and, with the stretch, CPU starvation of modeld.
+- **Fault tests.** A sample that is not finite (`scripts/check-replay.sh --fault`), process kills during a replay and, with the stretch, CPU starvation of modeld.
 
 Honesty rules for the results: report misses and false triggers, state that timing comes from an emulator, keep synthetic recordings out of the rates, and report strong-shaking results per earthquake, since only 13 recordings from 8 earthquakes reach the strong level, 7 of them from the three M7 earthquakes.
 

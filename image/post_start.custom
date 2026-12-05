@@ -1,7 +1,15 @@
 # mkqnximage post_start snippet: ksh commands the image runs at the end of startup.
-# The "headstart:" lines are what scripts/boot.sh --check looks for on the console.
+# The "headstart:" lines are what scripts/boot.sh looks for on the console.
 echo "headstart: booted $(uname -sr)"
 /system/bin/roundtrip serve &
 /system/bin/roundtrip send ping
 /system/bin/roundtrip send pong
-echo "headstart: ready"
+# The trusted path's servers, each at its priority (spec: System architecture); run_demo starts
+# sensord for each replay.
+on -p 50f /system/bin/actiond &
+on -p 45f /system/bin/detectd &
+if waitfor /dev/name/local/headstart_actiond 5 && waitfor /dev/name/local/headstart_detectd 5; then
+  echo "headstart: ready"
+else
+  echo "headstart: the trusted path did not start"
+fi

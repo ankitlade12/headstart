@@ -18,7 +18,8 @@ HOST_CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -Werror -O1 -g \
 HOST_BUILD  := build/host
 
 TESTS := test_trigger test_policy test_replay_file test_filter test_shaking test_features \
-         test_forecast test_detector test_event_log test_forecast_model_file
+         test_forecast test_detector test_event_log test_forecast_model_file test_replay_log \
+         test_detector_log test_actions
 
 .PHONY: test tools qnx programs clean
 ifeq ($(ARCH),)
@@ -84,12 +85,36 @@ $(HOST_BUILD)/test_detector: tests/test_detector.c tests/noise.h tests/check.h \
                              $(DETECTOR_SRC) $(DETECTOR_HDR) | $(HOST_BUILD)
 	$(HOST_CC) $(HOST_CFLAGS) -Isrc -Iinclude -Itests -o $@ $(filter %.c,$^) -lm
 
+# The trusted path's plain C: what sensord, detectd and actiond decide and log, without their QNX
+# main loops. The host replay tool runs it in one process; the QNX programs share it.
+TRUSTED_SRC := src/common/event_log.c src/common/replay_file.c src/sensord/replay_log.c \
+               $(DETECTOR_SRC) src/detectd/detector_log.c src/actiond/policy.c \
+               src/actiond/actions.c
+TRUSTED_HDR := $(TRUSTED_SRC:.c=.h) src/actiond/policy_config.h \
+               include/generated/forecast_coeffs.h
+
+$(HOST_BUILD)/test_replay_log: tests/test_replay_log.c src/sensord/replay_log.c \
+                               src/sensord/replay_log.h src/common/event_log.c \
+                               src/common/event_log.h src/common/replay_file.h tests/lines.h \
+                               tests/check.h | $(HOST_BUILD)
+	$(HOST_CC) $(HOST_CFLAGS) -Isrc -Itests -o $@ $(filter %.c,$^) -lm
+
+$(HOST_BUILD)/test_detector_log: tests/test_detector_log.c src/detectd/detector_log.c \
+                                 src/detectd/detector_log.h src/common/event_log.c \
+                                 src/common/event_log.h $(DETECTOR_SRC) $(DETECTOR_HDR) \
+                                 tests/lines.h tests/noise.h tests/check.h | $(HOST_BUILD)
+	$(HOST_CC) $(HOST_CFLAGS) -Isrc -Iinclude -Itests -o $@ $(filter %.c,$^) -lm
+
+$(HOST_BUILD)/test_actions: tests/test_actions.c src/actiond/actions.c src/actiond/actions.h \
+                            src/actiond/policy.c src/actiond/policy.h \
+                            src/actiond/policy_config.h src/common/event_log.c \
+                            src/common/event_log.h src/detectd/forecast.h tests/lines.h \
+                            tests/check.h | $(HOST_BUILD)
+	$(HOST_CC) $(HOST_CFLAGS) -Isrc -Iinclude -Itests -o $@ $(filter %.c,$^) -lm
+
 $(HOST_BUILD)/replay_scan: src/tools/replay_scan.c src/tools/forecast_model_file.c \
-                           src/tools/forecast_model_file.h src/common/event_log.c \
-                           src/common/event_log.h src/common/replay_file.c \
-                           src/common/replay_file.h src/actiond/policy.c \
-                           src/actiond/policy.h src/actiond/policy_config.h \
-                           $(DETECTOR_SRC) $(DETECTOR_HDR) | $(HOST_BUILD)
+                           src/tools/forecast_model_file.h $(TRUSTED_SRC) $(TRUSTED_HDR) \
+                           | $(HOST_BUILD)
 	$(HOST_CC) $(HOST_CFLAGS) -Isrc -Iinclude -o $@ $(filter %.c,$^) -lm
 
 $(HOST_BUILD):
@@ -99,7 +124,8 @@ $(HOST_BUILD):
 QNX_CC       := qcc -Vgcc_nto$(ARCH)
 QNX_CFLAGS   := -std=c11 -D_QNX_SOURCE -Wall -Wextra -Werror -O2
 QNX_BUILD    := build/$(ARCH)
-QNX_PROGRAMS := roundtrip
+QNX_PROGRAMS := roundtrip sensord detectd actiond
+TRUSTED_PATH := sensord detectd actiond
 
 qnx: $(QNX_PROGRAMS:%=$(QNX_BUILD)/%)
 
@@ -109,6 +135,14 @@ programs:
 
 $(QNX_BUILD)/roundtrip: src/tools/roundtrip.c | $(QNX_BUILD)
 	$(QNX_CC) $(QNX_CFLAGS) -o $@ $(filter %.c,$^)
+
+# Each trusted-path process: its QNX main loop, the message passing and event log, and the
+# trusted path's plain C that the host replay tool runs too.
+QNX_COMMON := src/common/ipc.c src/common/ipc.h src/common/log.c src/common/log.h \
+              src/common/protocol.h $(TRUSTED_SRC) $(TRUSTED_HDR)
+
+$(TRUSTED_PATH:%=$(QNX_BUILD)/%): $(QNX_BUILD)/%: src/%/main.c $(QNX_COMMON) | $(QNX_BUILD)
+	$(QNX_CC) $(QNX_CFLAGS) -Isrc -Iinclude -o $@ $(filter %.c,$^) -lslog2 -lm
 
 $(QNX_BUILD):
 	mkdir -p $@

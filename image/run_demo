@@ -1,0 +1,22 @@
+#!/bin/sh
+# run_demo RECORDING: replays one recording through the trusted path, with its event lines on the
+# event-log serial port (spec: Build and run). RECORDING names a replay file in the image without
+# its .hsr, such as 2018-02-16-pinotepa-m7.2/006; with no argument, run_demo lists them.
+# detectd and actiond start at boot; run_demo runs sensord at its own priority (spec: System
+# architecture). Replay one recording per boot: until the reset command lands, a second replay
+# would find the first one's Event still in force.
+replays=/system/share/headstart/replay
+if [ $# -ne 1 ]; then
+  echo "usage: run_demo RECORDING, where RECORDING is one of:"
+  for file in "$replays"/*/*.hsr; do
+    recording=${file#"$replays"/}
+    echo "  ${recording%.hsr}"
+  done
+  exit 2
+fi
+replay="$replays/$1.hsr"
+if [ ! -f "$replay" ]; then
+  echo "run_demo: no replay file for $1 in $replays"
+  exit 2
+fi
+exec on -p 40f /system/bin/sensord "$replay"
