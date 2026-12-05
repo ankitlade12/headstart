@@ -74,7 +74,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     const replay_header *h = &reader.header;
-    replay_log_start(event_print, h);
+    replay_log_start(event_print, 0.0, h, 0);
     const policy_config cfg = policy_settings();
     latches latched;
     policy_clear_latches(&latched);

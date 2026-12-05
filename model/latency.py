@@ -4,9 +4,10 @@ the line's mono_ns, which log.c stamps as the line is formatted, just before it 
 trusted path's work counts: sensord's timer, the message to detectd, the detector, the message to
 actiond and the action policy.
 
-A sample is due at the replay's start plus its replay time t. sensord takes the replay's start
-just after it writes the REPLAY line, and t is printed to the millisecond, so the due time is taken
-from the REPLAY line's mono_ns plus t, less half a millisecond: each latency is an upper bound.
+A sample is due at the replay's start plus its replay time t. The REPLAY line gives the start as
+start_ns, and a REPLAY line a restarted sensord writes gives the same one. t is printed to the
+millisecond, so the due time is taken as start_ns plus t less half a millisecond: each latency is
+an upper bound.
 
 Usage: python3 -I model/latency.py EVENT_LOG
   EVENT_LOG  the target's event log, as QEMU wrote it (build/qemu/events.log)
@@ -36,18 +37,20 @@ class Firing:
 
 def firings(lines):
     """A Firing for each FIRE line, in order. lines are a target event log, parsed
-    (event_log.parse_line); each REPLAY line starts a replay. Raises ValueError for a FIRE line
-    with no REPLAY line before it, or a line without mono_ns."""
-    start_ns = None  # no later than the replay's start: its REPLAY line's stamp
+    (event_log.parse_line); each REPLAY line gives the replay's start. Raises ValueError for a
+    FIRE line with no REPLAY line before it, or a line without the target's times."""
+    start_ns = None
     found = []
     for line in lines:
         if line["kind"] not in ("REPLAY", "FIRE"):
             continue
-        if "mono_ns" not in line:
-            raise ValueError(f"the {line['kind']} line at t={line['t']} has no mono_ns: "
-                             "this is not the target's event log")
+        times = ("start_ns", "mono_ns") if line["kind"] == "REPLAY" else ("mono_ns",)
+        missing = [key for key in times if key not in line]
+        if missing:
+            raise ValueError(f"the {line['kind']} line at t={line['t']} has no "
+                             f"{' or '.join(missing)}: this is not the target's event log")
         if line["kind"] == "REPLAY":
-            start_ns = line["mono_ns"]
+            start_ns = line["start_ns"]
             continue
         if start_ns is None:
             raise ValueError(f"the FIRE line at t={line['t']} has no REPLAY line before it")
@@ -68,12 +71,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("event_log", help="the target's event log (build/qemu/events.log)")
     args = parser.parse_args()
-    with open(args.event_log, encoding="utf-8") as f:
-        try:
-            found = firings([event_log.parse_line(line) for line in f if line.strip()])
-        except ValueError as e:
-            print(f"FAIL the decision latency cannot be measured: {e}")
-            return 1
+    try:
+        found = firings(event_log.read(args.event_log))
+    except ValueError as e:
+        print(f"FAIL the decision latency cannot be measured: {e}")
+        return 1
     if not found:
         print("ok   no action fired, so there is no decision latency to measure")
         return 0

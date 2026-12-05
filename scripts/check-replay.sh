@@ -5,8 +5,9 @@
 #  - the trusted path's lines match the host replay of the same file (model/target_parity.py);
 #  - every action fired within 100 ms of its sample's due time (model/latency.py);
 #  - every event line also reached the system log (slog2);
-#  - detectd and actiond still run at their own priorities, 45 and 50: they receive on
-#    fixed-priority channels, so their clients' lower priorities never passed to them (ADR-0007).
+#  - the supervisor, detectd and actiond still run at their own priorities, 60, 45 and 50: they
+#    receive on fixed-priority channels, so their clients' lower priorities never passed to them
+#    (ADR-0007).
 # The image must be built first (scripts/build.sh). The event log stays in build/qemu/events.log.
 #
 # Usage: scripts/check-replay.sh [RECORDING]   run_demo RECORDING; default 2018-02-16-pinotepa-m7.2/006
@@ -19,7 +20,7 @@ CONSOLE="$REPO/build/qemu/console.log"
 
 if [[ "${1:-}" == "--fault" ]]; then
   REPLAY_FILE="$REPO/build/image/x86_64/nan-row.hsr" # build-image.sh writes it
-  replay="on -p 40f /system/bin/sensord /system/share/headstart/test/nan-row.hsr"
+  replay="hsctl replay /system/share/headstart/test/nan-row.hsr"
 else
   RECORDING="${1:-2018-02-16-pinotepa-m7.2/006}"
   REPLAY_FILE="$REPO/data/replay/$RECORDING.hsr"
@@ -30,8 +31,8 @@ make -s -C "$REPO" tools # the host replay tool the comparison runs
 
 # After the replay, the guest prints each server's priority and how many event lines slog2 holds;
 # the command's exit status stays the replay's.
-probe='pidin -p detectd -F "%N %p"; pidin -p actiond -F "%N %p"'
-probe+='; echo "headstart: slog2 holds $(slog2info -b sensord -b detectd -b actiond | grep -c mono_ns=)"'
+probe='pidin -p supervisor -F "%N %p"; pidin -p detectd -F "%N %p"; pidin -p actiond -F "%N %p"'
+probe+='; echo "headstart: slog2 holds $(slog2info -b supervisor -b sensord -b detectd -b actiond | grep -c mono_ns=)"'
 echo "On the guest: $replay"
 failed=0
 "$REPO/scripts/boot.sh" --run "$replay; s=\$?; $probe; (exit \$s)" || failed=1
@@ -49,6 +50,7 @@ python3 -I "$REPO/model/target_parity.py" "$EVENTS" "$REPLAY_FILE" || failed=1
 python3 -I "$REPO/model/latency.py" "$EVENTS" || failed=1
 slog2=$(console_text | sed -nE 's/^headstart: slog2 holds ([0-9]+)$/\1/p' | tail -1)
 check "$([[ "$slog2" == "$lines" ]]; echo $?)" "slog2 holds the same $lines lines (it holds ${slog2:-none})"
+check "$(console_text | grep -qE '^supervisor +60f$'; echo $?)" "the supervisor still runs at priority 60 (FIFO)"
 check "$(console_text | grep -qE '^detectd +45f$'; echo $?)" "detectd still runs at priority 45 (FIFO)"
 check "$(console_text | grep -qE '^actiond +50f$'; echo $?)" "actiond still runs at priority 50 (FIFO)"
 exit "$failed"

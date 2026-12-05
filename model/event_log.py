@@ -30,6 +30,12 @@ def parse_line(line):
     return parsed
 
 
+def read(path):
+    """The event lines of an event log file, parsed; blank lines are left out."""
+    with open(path, encoding="utf-8") as f:
+        return [parse_line(line) for line in f if line.strip()]
+
+
 def replay(path, model_path=None):
     """The event lines of one replay file through the C detector, parsed. When the recording has
     an earthquake origin, each line also carries after_origin_s. model_path: a forecast model

@@ -3,12 +3,16 @@
 #ifndef HEADSTART_REPLAY_LOG_H
 #define HEADSTART_REPLAY_LOG_H
 
+#include <stdint.h>
+
 #include "common/event_log.h"
 #include "common/replay_file.h"
 
-/* REPLAY: a Replay starts, with the recording, its sample count and, if it holds an earthquake,
- * the earthquake's origin in replay time. */
-void replay_log_start(event_writer *w, const replay_header *h);
+/* REPLAY: a Replay starts, or resumes at replay time t_s after sensord restarted, with the
+ * recording, its sample count and, if it holds an earthquake, the earthquake's origin in replay
+ * time. start_ns is the monotonic time the first sample is due, on the target: model/latency.py
+ * times the actions from it. The host passes 0, and the line leaves it out. */
+void replay_log_start(event_writer *w, double t_s, const replay_header *h, uint64_t start_ns);
 
 /* FAULT: the sample at this index holds a value that is not finite, a sensor fault, so it is
  * skipped: it never reaches detectd, and the Replay goes on. t_s is the sample's time. */

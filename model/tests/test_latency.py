@@ -1,5 +1,5 @@
 """Decision latency on the target (spec: How it works, timing targets; check 3), from a target
-event log written by hand. A sample is due at the REPLAY line's mono_ns plus its replay time,
+event log written by hand. A sample is due at the REPLAY line's start_ns plus its replay time,
 less the half millisecond t is rounded to; each FIRE line's latency runs from its sample's due time
 to the line's own mono_ns."""
 import pytest
@@ -10,7 +10,7 @@ from log_text import parse, without
 START_NS = 24_200_821_246
 
 LOG = f"""\
-t=0.000     sensord  REPLAY     recording=2018-02-16-pinotepa-m7.2/006 samples=9017 mono_ns={START_NS}
+t=0.000     sensord  REPLAY     recording=2018-02-16-pinotepa-m7.2/006 samples=9017 start_ns={START_NS} mono_ns={START_NS - 249_000_000}
 t=71.670    detectd  FORECAST   window=3 median_g=0.0607403 sigma=0.296402 mono_ns={START_NS + 71_673_529_059}
 t=71.670    actiond  FIRE       action=alarm cause=forecast p=0.311 mono_ns={START_NS + 71_675_748_725}
 t=80.796    detectd  STRONG     measured_g=0.100219 sample=2429 mono_ns={START_NS + 80_799_381_815}
@@ -35,11 +35,22 @@ def test_a_log_without_firings_has_no_latencies():
 def test_each_replay_in_a_log_has_its_own_start():
     second_start = START_NS + 400_000_000_000
     second = (f"t=0.000     sensord  REPLAY     recording=2021-09-08-acapulco-m7.0/011 "
-              f"samples=7000 mono_ns={second_start}\n"
+              f"samples=7000 start_ns={second_start} mono_ns={second_start - 249_000_000}\n"
               f"t=50.000    actiond  FIRE       action=gas cause=override measured_g=0.2 "
               f"mono_ns={second_start + 50_003_000_000}\n")
     found = latency.firings(parse(LOG + second))
     assert (found[-1].action, round(found[-1].latency_ms, 3)) == ("gas", 3.5)
+
+
+def test_a_resumed_replay_keeps_its_start():
+    # sensord, killed at t=75 and restarted, writes REPLAY again with the same start.
+    resumed = LOG.replace(
+        "t=80.796    detectd  STRONG",
+        f"t=75.012    sensord  REPLAY     recording=2018-02-16-pinotepa-m7.2/006 samples=9017 "
+        f"start_ns={START_NS} mono_ns={START_NS + 75_012_000_000}\n"
+        "t=80.796    detectd  STRONG")
+    assert ([round(f.latency_ms, 3) for f in latency.firings(parse(resumed))]
+            == [6.249, 6.126, 6.876])
 
 
 def test_a_firing_at_100_ms_or_more_is_a_problem():
@@ -61,5 +72,5 @@ def test_a_fire_line_before_any_replay_cannot_be_measured():
 
 
 def test_a_host_replays_lines_cannot_be_measured():
-    with pytest.raises(ValueError, match="mono_ns"):
+    with pytest.raises(ValueError, match="start_ns"):
         latency.firings(parse("t=0.000     sensord  REPLAY     recording=fixture/000 samples=3\n"))

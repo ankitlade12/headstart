@@ -23,7 +23,7 @@ t=299.956   detectd  PEAK       measured_g=0.138632 sample=2603 event_peak_g=0.1
 """
 
 TARGET = """\
-t=0.000     sensord  REPLAY     recording=2018-02-16-pinotepa-m7.2/006 samples=9017 origin_t=59.983 mono_ns=31000000000
+t=0.000     sensord  REPLAY     recording=2018-02-16-pinotepa-m7.2/006 samples=9017 origin_t=59.983 start_ns=31250000000 mono_ns=31000000000
 t=10.390    detectd  ARMED      mono_ns=41390000000
 t=68.540    detectd  TRIGGER    sample=2060 mono_ns=99540000000
 t=69.052    detectd  CONFIRMED  sample=2076 mono_ns=100052000000

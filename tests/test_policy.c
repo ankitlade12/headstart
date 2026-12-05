@@ -102,6 +102,17 @@ static void the_first_cause_and_time_are_kept(void) {
     CHECK(l.cause[ACTION_GAS] == CAUSE_OVERRIDE && l.fired_at_s[ACTION_GAS] == 20.81f);
 }
 
+static void each_latch_keeps_the_value_that_fired_it(void) {
+    const policy_config cfg = adr_config();
+    latches l = {0};
+    policy_on_forecast(&l, &cfg, 0.311f, 71.67f);           /* the alarm, at its threshold 0.30 */
+    policy_on_measured_shaking(&l, &cfg, 0.100219f, 80.8f); /* the elevator and exits, at 0.085 g */
+    policy_on_forecast(&l, &cfg, 0.95f, 81.0f);             /* only the gas valve is left */
+    CHECK(l.fired_value[ACTION_ALARM] == 0.311f);
+    CHECK(l.fired_value[ACTION_ELEVATOR] == 0.100219f && l.fired_value[ACTION_EXITS] == 0.100219f);
+    CHECK(l.fired_value[ACTION_GAS] == 0.95f && l.cause[ACTION_GAS] == CAUSE_FORECAST);
+}
+
 static void clearing_the_latches_unlatches_every_action(void) {
     const policy_config cfg = policy_settings();
     const float strong_everywhere = above_every_trip_level(&cfg);
@@ -138,6 +149,7 @@ int main(void) {
     RUN(the_settings_match_adr_0002_and_0003);
     RUN(each_action_fires_at_its_probability_threshold);
     RUN(each_action_fires_at_its_measured_trip_level);
+    RUN(each_latch_keeps_the_value_that_fired_it);
     RUN(a_fired_action_stays_fired_when_the_probability_falls);
     RUN(a_rising_forecast_fires_each_action_once);
     RUN(a_late_forecast_changes_nothing_already_fired);

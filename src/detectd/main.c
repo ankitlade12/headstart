@@ -15,7 +15,7 @@
 #include "detectd/detector.h"
 #include "detectd/detector_log.h"
 
-#define CONNECT_TIMEOUT_S 5.0 /* how long to wait for actiond to attach its name */
+#define CONNECT_TIMEOUT_S 5.0 /* how long to wait for actiond to attach its name, or come back */
 
 int main(void) {
     if (!log_open("detectd")) return 1;
@@ -27,13 +27,13 @@ int main(void) {
     }
     name_attach_t *att = ipc_serve(HS_DETECTD_NAME);
     if (!att) return 1;
-    int actiond = ipc_connect(HS_ACTIOND_NAME, CONNECT_TIMEOUT_S);
-    if (actiond == -1) return 1;
+    ipc_client actiond;
+    if (!ipc_client_open(&actiond, HS_ACTIOND_NAME, CONNECT_TIMEOUT_S)) return 1;
 
     detector_log lines = {.with_features = false};
     for (;;) {
         hs_sample_msg s;
-        if (ipc_receive(att->chid, HS_MSG_SAMPLE, &s, sizeof s) == -1) {
+        if (ipc_accept(att->chid, HS_MSG_SAMPLE, &s, sizeof s) == -1) {
             fprintf(stderr, "detectd: MsgReceive: %s\n", strerror(errno));
             return 1;
         }
@@ -44,9 +44,6 @@ int main(void) {
                                             .measured_g = out.measured_g,
                                             .window = out.window,
                                             .window_forecast = out.forecast};
-        if (MsgSend(actiond, &msg, sizeof msg, NULL, 0) == -1) {
-            fprintf(stderr, "detectd: MsgSend to actiond: %s\n", strerror(errno));
-            return 1;
-        }
+        if (!ipc_send(&actiond, &msg, sizeof msg, CONNECT_TIMEOUT_S)) return 1;
     }
 }

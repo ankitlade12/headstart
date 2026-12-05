@@ -14,6 +14,17 @@
 /* The names the servers attach, under /dev/name/local/. */
 #define HS_DETECTD_NAME "headstart_detectd"
 #define HS_ACTIOND_NAME "headstart_actiond"
+#define HS_SUPERVISOR_NAME "headstart_supervisor"
+
+/* Each process's SCHED_FIFO priority (spec: System architecture): the supervisor starts each at
+ * its own, and every pulse to one is sent at the receiver's priority (ADR-0007). image/
+ * post_start.custom starts the supervisor at HS_SUPERVISOR_PRIORITY. */
+enum {
+    HS_SUPERVISOR_PRIORITY = 60,
+    HS_ACTIOND_PRIORITY = 50,
+    HS_DETECTD_PRIORITY = 45,
+    HS_SENSORD_PRIORITY = 40,
+};
 
 /* The sample rate the trusted path runs at: the legacy OpenEEW devices' 31.25 Hz (spec: Data).
  * sensord refuses a replay file recorded at any other rate, so detectd can count samples at it. */
@@ -23,11 +34,17 @@
 enum {
     HS_MSG_SAMPLE = _IO_MAX + 1, /* sensord to detectd: one sample */
     HS_MSG_DETECTOR_OUTPUT,      /* detectd to actiond: what one sample means for the actions */
+    HS_MSG_REPLAY,               /* hsctl to the supervisor: replay a replay file */
 };
 
 /* Pulse codes, from the range the system leaves to programs. */
 enum {
     HS_PULSE_SAMPLE_DUE = _PULSE_CODE_MINAVAIL, /* sensord's timer: the next sample is due */
+    /* The supervisor's reaper thread, when a child process dies; the value is its pid. */
+    HS_PULSE_CHILD_EXITED, /* it exited with status 0 */
+    HS_PULSE_CHILD_FAILED, /* it exited with another status */
+    HS_PULSE_CHILD_KILLED, /* a signal killed it */
+    HS_PULSE_RETRY,        /* the supervisor's timer: start a child again; the value is which */
 };
 
 /* One sample, as sensord read it from the replay file: finite, since sensord skips any sample
@@ -51,13 +68,37 @@ typedef struct {
     forecast window_forecast; /* that window's forecast, when window >= 0 */
 } hs_detector_output_msg;
 
+#define HS_PATH_BYTES 192 /* room for a replay file's path, its NUL included */
+
+/* A request to replay a replay file. The supervisor replies when the replay ends, so the sender
+ * waits for the whole replay; the reply is an hs_replay_reply. */
+typedef struct {
+    uint16_t type; /* HS_MSG_REPLAY */
+    uint16_t subtype;
+    char path[HS_PATH_BYTES];
+} hs_replay_msg;
+
+typedef struct {
+    int32_t status; /* sensord's exit status: 0 when every row was replayed */
+} hs_replay_reply;
+
 /* The size of a whole message of each type, or 0 for a type that is not Headstart's. */
 static inline size_t hs_message_bytes(uint16_t type) {
     switch (type) {
     case HS_MSG_SAMPLE: return sizeof(hs_sample_msg);
     case HS_MSG_DETECTOR_OUTPUT: return sizeof(hs_detector_output_msg);
+    case HS_MSG_REPLAY: return sizeof(hs_replay_msg);
     default: return 0;
     }
 }
+
+/* Anything that can arrive on a Headstart channel: a pulse, or one of Headstart's messages. */
+typedef union {
+    struct _pulse pulse;
+    uint16_t type;
+    hs_sample_msg sample;
+    hs_detector_output_msg detector_output;
+    hs_replay_msg replay;
+} hs_received;
 
 #endif

@@ -59,6 +59,29 @@ static void on_a_sample_that_brings_both_the_override_is_the_cause(void) {
     CHECK(l.cause[ACTION_ALARM] == CAUSE_OVERRIDE);
 }
 
+static void a_call_reports_the_actions_it_fired(void) {
+    const policy_config cfg = policy_settings();
+    latches l;
+    policy_clear_latches(&l);
+    CHECK(actions_on_sample(&l, &cfg, lines_capture, 71.670, 0.03f, &WINDOW_3) ==
+          ACTION_BIT(ACTION_ALARM));
+    CHECK(actions_on_sample(&l, &cfg, lines_capture, 72.000, 0.03f, &WINDOW_3) == 0);
+}
+
+static void a_fired_actions_line_can_be_written_again_from_its_latch_alone(void) {
+    const policy_config cfg = policy_settings();
+    latches l;
+    policy_clear_latches(&l);
+    actions_on_sample(&l, &cfg, lines_capture, 71.670, 0.03f, &WINDOW_3);
+    actions_on_sample(&l, &cfg, lines_capture, 80.796, 0.100219f, NULL);
+    lines_clear();
+    actions_log_fired(&l, lines_capture, ACTION_BIT(ACTION_ALARM) | ACTION_BIT(ACTION_EXITS));
+    CHECK(strcmp(lines_written,
+                 "t=71.670    actiond  FIRE       action=alarm cause=forecast p=0.311\n"
+                 "t=80.796    actiond  FIRE       action=exits cause=override measured_g=0.1\n")
+          == 0);
+}
+
 static void the_policy_line_lists_the_strong_level_and_each_actions_settings(void) {
     const policy_config cfg = policy_settings();
     lines_clear();
@@ -73,6 +96,8 @@ int main(void) {
     RUN(a_forecast_past_the_alarms_threshold_fires_the_alarm_alone);
     RUN(an_action_fires_once_until_the_latches_clear);
     RUN(on_a_sample_that_brings_both_the_override_is_the_cause);
+    RUN(a_call_reports_the_actions_it_fired);
+    RUN(a_fired_actions_line_can_be_written_again_from_its_latch_alone);
     RUN(the_policy_line_lists_the_strong_level_and_each_actions_settings);
     return check_report();
 }

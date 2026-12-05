@@ -25,7 +25,9 @@ typedef enum { CAUSE_NONE, CAUSE_FORECAST, CAUSE_OVERRIDE } fire_cause;
  * pointers, so the latch store can keep it in shared memory. */
 typedef struct {
     fire_cause cause[ACTION_COUNT];
-    float fired_at_s[ACTION_COUNT]; /* replay time of the firing; meaningful once fired */
+    float fired_at_s[ACTION_COUNT];  /* replay time of the firing; meaningful once fired */
+    float fired_value[ACTION_COUNT]; /* what fired it: the strong-shaking probability for the
+                                        forecast, the measured shaking (g) for the override */
 } latches;
 
 /* The strong-shaking probability for a forecast median (log10 g) and spread (log10 units):

@@ -233,8 +233,9 @@ export function reduce(state, line) {
       return { ...s, policy: policyFrom(f) };
     case "REPLAY": {
       const recording = { id: f.recording };
-      // A restarted sensord resumes its recording: the Event and its latches stand.
-      if (state.recording && state.recording.id === f.recording) return { ...s, recording, ended: false };
+      // A restarted sensord resumes its recording mid-way, at t > 0: the Event and its latches
+      // stand. A replay from its start, at t = 0, is a new one, even of the same recording.
+      if (e.t > 0 && state.recording && state.recording.id === f.recording) return { ...s, recording, ended: false };
       return { ...s, ...freshEvent(), recording, armedT: null, ended: false, nowT: e.t };
     }
     case "ARMED":

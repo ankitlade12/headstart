@@ -30,7 +30,7 @@ import event_log  # noqa: E402
 TRUSTED_PATH_KINDS = ("REPLAY", "FAULT", "END", "ARMED", "TRIGGER", "CONFIRMED", "WITHDRAWN",
                       "FORECAST", "STRONG", "FIRE")
 REL_TOL = 1e-4
-TARGET_ONLY = ("mono_ns",)
+TARGET_ONLY = ("mono_ns", "start_ns")
 HOST_ONLY = ("after_origin_s",)
 
 
@@ -89,8 +89,7 @@ def main():
     parser.add_argument("event_log", help="the target's event log (build/qemu/events.log)")
     parser.add_argument("replay_file", help="the replay file the target replayed")
     args = parser.parse_args()
-    with open(args.event_log, encoding="utf-8") as f:
-        target = [event_log.parse_line(line) for line in f if line.strip()]
+    target = event_log.read(args.event_log)
     host = event_log.replay(args.replay_file)
     found = differences(target, host)
     for difference in found:

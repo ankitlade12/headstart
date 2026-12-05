@@ -4,11 +4,11 @@ echo "headstart: booted $(uname -sr)"
 /system/bin/roundtrip serve &
 /system/bin/roundtrip send ping
 /system/bin/roundtrip send pong
-# The trusted path's servers, each at its priority (spec: System architecture); run_demo starts
-# sensord for each replay.
-on -p 50f /system/bin/actiond &
-on -p 45f /system/bin/detectd &
-if waitfor /dev/name/local/headstart_actiond 5 && waitfor /dev/name/local/headstart_detectd 5; then
+# The supervisor starts the trusted path's servers at their priorities and restarts any process
+# that dies; run_demo asks it for each replay (spec: System architecture; ADR-0006).
+on -p 60f /system/bin/supervisor &
+if waitfor /dev/name/local/headstart_supervisor 5 && waitfor /dev/name/local/headstart_actiond 5 &&
+   waitfor /dev/name/local/headstart_detectd 5; then
   echo "headstart: ready"
 else
   echo "headstart: the trusted path did not start"

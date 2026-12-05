@@ -7,8 +7,6 @@
 
 #include <sys/iomsg.h>
 
-#include "common/protocol.h"
-
 name_attach_t *ipc_serve(const char *name) {
     int chid = ChannelCreate(_NTO_CHF_FIXED_PRIORITY | _NTO_CHF_UNBLOCK | _NTO_CHF_DISCONNECT);
     if (chid == -1) {
@@ -29,12 +27,18 @@ name_attach_t *ipc_serve(const char *name) {
     return att;
 }
 
+/* name_open's errors while a server starts, or starts again after it died. */
+static bool server_not_there_yet(int err) {
+    return err == ENOENT || err == ESRCH || err == ECONNREFUSED;
+}
+
 int ipc_connect(const char *name, double timeout_s) {
-    const struct timespec pause = {.tv_nsec = 50 * 1000 * 1000};
-    for (double waited_s = 0.0;; waited_s += 0.05) {
+    const double pause_s = 0.005;
+    const struct timespec pause = {.tv_nsec = (long)(pause_s * 1e9)};
+    for (double waited_s = 0.0;; waited_s += pause_s) {
         int coid = name_open(name, 0);
         if (coid != -1) return coid;
-        if (errno != ENOENT || waited_s >= timeout_s) { /* ENOENT: not attached yet */
+        if (!server_not_there_yet(errno) || waited_s >= timeout_s) {
             fprintf(stderr, "name_open %s: %s\n", name, strerror(errno));
             return -1;
         }
@@ -42,41 +46,75 @@ int ipc_connect(const char *name, double timeout_s) {
     }
 }
 
-/* Anything that can arrive on a trusted-path channel. */
-typedef union {
-    struct _pulse pulse;
-    uint16_t type;
-    hs_sample_msg sample;
-    hs_detector_output_msg detector_output;
-} received;
+bool ipc_client_open(ipc_client *c, const char *name, double timeout_s) {
+    c->name = name;
+    c->coid = ipc_connect(name, timeout_s);
+    return c->coid != -1;
+}
 
-int ipc_receive(int chid, uint16_t type, void *msg, size_t bytes) {
-    if (bytes != hs_message_bytes(type)) {
-        errno = EINVAL;
-        return -1;
-    }
+bool ipc_send(ipc_client *c, const void *msg, size_t bytes, double timeout_s) {
+    const uint64_t deadline_ns = clock_gettime_mon_ns() + (uint64_t)(timeout_s * 1e9);
     for (;;) {
-        received rx;
+        if (MsgSend(c->coid, msg, bytes, NULL, 0) != -1) return true;
+        /* ESRCH: the server died, or EBADF: its connection is gone. Either way the supervisor
+         * restarts it: find the new one by its name. */
+        if (errno != ESRCH && errno != EBADF) {
+            fprintf(stderr, "MsgSend to %s: %s\n", c->name, strerror(errno));
+            return false;
+        }
+        name_close(c->coid);
+        const uint64_t now_ns = clock_gettime_mon_ns();
+        if (now_ns >= deadline_ns) {
+            fprintf(stderr, "MsgSend to %s: it did not come back within %.1f s\n", c->name,
+                    timeout_s);
+            return false;
+        }
+        c->coid = ipc_connect(c->name, (deadline_ns - now_ns) / 1e9);
+        if (c->coid == -1) return false;
+    }
+}
+
+rcvid_t ipc_next(int chid, hs_received *rx) {
+    for (;;) {
         struct _msg_info info;
-        rcvid_t rcvid = MsgReceive(chid, &rx, sizeof rx, &info);
+        rcvid_t rcvid = MsgReceive(chid, rx, sizeof *rx, &info);
         if (rcvid == -1) {
             if (errno == EINTR) continue;
             return -1;
         }
         if (rcvid == 0) { /* a pulse: never replied to */
-            if (rx.pulse.code == _PULSE_CODE_DISCONNECT) ConnectDetach(rx.pulse.scoid);
+            if (rx->pulse.code != _PULSE_CODE_DISCONNECT) return 0;
+            ConnectDetach(rx->pulse.scoid);
             continue;
         }
-        if (rx.type == _IO_CONNECT) { /* name_open() may send one */
+        size_t whole = hs_message_bytes(rx->type);
+        if (rx->type == _IO_CONNECT) /* name_open() may send one */
             MsgReply(rcvid, EOK, NULL, 0);
-        } else if (rx.type != type) {
+        else if (whole == 0)
             MsgError(rcvid, ENOSYS);
-        } else if ((size_t)info.msglen < bytes) {
+        else if ((size_t)info.msglen < whole)
             MsgError(rcvid, EBADMSG);
-        } else {
-            memcpy(msg, &rx, bytes);
-            MsgReply(rcvid, EOK, NULL, 0); /* before the work: the sender is never held */
-            return 0;
+        else
+            return rcvid;
+    }
+}
+
+int ipc_accept(int chid, uint16_t type, void *msg, size_t bytes) {
+    if (bytes != hs_message_bytes(type)) {
+        errno = EINVAL;
+        return -1;
+    }
+    for (;;) {
+        hs_received rx;
+        rcvid_t rcvid = ipc_next(chid, &rx);
+        if (rcvid == -1) return -1;
+        if (rcvid == 0) continue; /* the trusted path's servers take no pulses */
+        if (rx.type != type) {
+            MsgError(rcvid, ENOSYS);
+            continue;
         }
+        memcpy(msg, &rx, bytes);
+        MsgReply(rcvid, EOK, NULL, 0); /* before the work: the sender is never held */
+        return 0;
     }
 }

@@ -1,0 +1,21 @@
+t=0.000     supervisor SPAWN      process=actiond mono_ns=21452403644
+t=0.000     supervisor SPAWN      process=detectd mono_ns=21456731405
+t=0.000     supervisor SPAWN      process=sensord mono_ns=23402501752
+t=0.000     sensord  REPLAY     recording=2018-02-16-pinotepa-m7.2/006 samples=9017 origin_t=59.983 start_ns=23650490540 mono_ns=23407036740
+t=10.390    detectd  ARMED      mono_ns=34043995395
+t=68.540    detectd  TRIGGER    sample=2060 mono_ns=92201169286
+t=69.052    detectd  CONFIRMED  sample=2076 mono_ns=92706270898
+t=69.052    detectd  FORECAST   window=0.5 median_g=0.0312865 sigma=0.373899 mono_ns=92709341275
+t=69.573    detectd  FORECAST   window=1 median_g=0.0440003 sigma=0.349531 mono_ns=93231636800
+t=70.637    detectd  FORECAST   window=2 median_g=0.0516039 sigma=0.319944 mono_ns=94299861848
+t=71.670    detectd  FORECAST   window=3 median_g=0.0607403 sigma=0.296402 mono_ns=95329095005
+t=71.670    actiond  FIRE       action=alarm cause=forecast p=0.311 mono_ns=95330811893
+t=72.785    supervisor RESTART    process=actiond down_ms=2.0 mono_ns=96435701271
+t=74.839    supervisor RESTART    process=detectd down_ms=3.1 mono_ns=98489950946
+t=76.892    supervisor RESTART    process=sensord down_ms=3.2 mono_ns=100542831114
+t=76.898    sensord  REPLAY     recording=2018-02-16-pinotepa-m7.2/006 samples=9017 origin_t=59.983 start_ns=23650490540 mono_ns=100548402242
+t=80.796    detectd  STRONG     measured_g=0.100328 sample=2429 mono_ns=104456227851
+t=80.796    actiond  FIRE       action=elevator cause=override measured_g=0.1 mono_ns=104458580438
+t=80.796    actiond  FIRE       action=exits cause=override measured_g=0.1 mono_ns=104459368305
+t=85.248    detectd  ARMED      mono_ns=108902456702
+t=299.956   sensord  END        samples=9017 mono_ns=323612121333

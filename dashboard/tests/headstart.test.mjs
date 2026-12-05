@@ -1,5 +1,7 @@
 // Tests for the dashboard's logic (spec: Dashboard), on real event lines that build/host/replay_scan
-// wrote for 2020-06-23-oaxaca-m7.4/001 and on the committed replay-file fixture.
+// wrote for 2020-06-23-oaxaca-m7.4/001, on the target's event log of a 2018-02-16-pinotepa-m7.2/006
+// replay during which actiond, detectd and sensord were killed (scripts/check-recovery.sh), and on
+// the committed replay-file fixture.
 // Run: node --test dashboard/tests/headstart.test.mjs
 // The fixtures are build/host/replay_scan's own lines; after a retrain, regenerate them with
 //   build/host/replay_scan --policy > dashboard/tests/fixtures/policy.log
@@ -14,6 +16,7 @@ const here = new URL(".", import.meta.url);
 const read = (path) => readFileSync(new URL(path, here), "utf8").split("\n").filter(Boolean);
 const POLICY = read("fixtures/policy.log");
 const OAXACA = read("fixtures/oaxaca-001.log");
+const RECOVERY = read("fixtures/recovery-2018-006.log");
 const play = (lines) => lines.reduce(h.reduce, h.initialState());
 const oaxaca = () => play([...POLICY, ...OAXACA]);
 const before = (kind) => [...POLICY, ...OAXACA.slice(0, OAXACA.findIndex((l) => l.includes(` ${kind} `)))];
@@ -141,6 +144,27 @@ test("a restarted sensord's REPLAY of the same recording keeps the Event; anothe
   assert.equal(s.recording.id, "x/1");
   assert.equal(s.actions.alarm.firedT, null);
   assert.equal(s.health.sensord.restarts, 1);
+});
+
+test("on the target's log of a replay with three kills, each action fired once and each restart counts", () => {
+  const s = play([...POLICY, ...RECOVERY]);
+  assert.equal(s.fromTarget, true);
+  assert.equal(h.eventState(s), "event"); // sensord's second REPLAY resumed the Event
+  assert.deepEqual(Object.fromEntries(h.ACTIONS.map((a) => [a, [s.actions[a].cause, s.actions[a].count]])),
+                   { alarm: ["forecast", 1], elevator: ["override", 1], exits: ["override", 1],
+                     gas: [null, 0] });
+  for (const p of ["sensord", "detectd", "actiond"]) assert.equal(s.health[p].restarts, 1, p);
+  assert.equal(h.running(s, "supervisor"), true);
+  assert.equal(h.running(s, "statusd"), false);
+  assert.equal(s.ended, true);
+});
+
+test("after a reset, a replay of the same recording from its start starts afresh, not as a resume", () => {
+  let s = h.reduce(oaxaca(), "t=299.000   actiond  RESET");
+  s = h.reduce(s, "t=0.000     sensord  REPLAY     recording=2020-06-23-oaxaca-m7.4/001 samples=9397 origin_t=59.988");
+  assert.equal(s.nowT, 0); // the clock starts again with the replay
+  assert.equal(s.actions.alarm.firedT, null);
+  assert.equal(h.eventState(s), "warming up");
 });
 
 test("a reset clears the Event, and the trigger warms up again before it is armed", () => {

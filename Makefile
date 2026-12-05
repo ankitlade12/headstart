@@ -19,7 +19,7 @@ HOST_BUILD  := build/host
 
 TESTS := test_trigger test_policy test_replay_file test_filter test_shaking test_features \
          test_forecast test_detector test_event_log test_forecast_model_file test_replay_log \
-         test_detector_log test_actions
+         test_detector_log test_actions test_supervisor_log
 
 .PHONY: test tools qnx programs clean
 ifeq ($(ARCH),)
@@ -112,6 +112,12 @@ $(HOST_BUILD)/test_actions: tests/test_actions.c src/actiond/actions.c src/actio
                             tests/check.h | $(HOST_BUILD)
 	$(HOST_CC) $(HOST_CFLAGS) -Isrc -Iinclude -Itests -o $@ $(filter %.c,$^) -lm
 
+$(HOST_BUILD)/test_supervisor_log: tests/test_supervisor_log.c src/supervisor/supervisor_log.c \
+                                   src/supervisor/supervisor_log.h src/common/event_log.c \
+                                   src/common/event_log.h tests/lines.h tests/check.h \
+                                   | $(HOST_BUILD)
+	$(HOST_CC) $(HOST_CFLAGS) -Isrc -Itests -o $@ $(filter %.c,$^) -lm
+
 $(HOST_BUILD)/replay_scan: src/tools/replay_scan.c src/tools/forecast_model_file.c \
                            src/tools/forecast_model_file.h $(TRUSTED_SRC) $(TRUSTED_HDR) \
                            | $(HOST_BUILD)
@@ -124,8 +130,8 @@ $(HOST_BUILD):
 QNX_CC       := qcc -Vgcc_nto$(ARCH)
 QNX_CFLAGS   := -std=c11 -D_QNX_SOURCE -Wall -Wextra -Werror -O2
 QNX_BUILD    := build/$(ARCH)
-QNX_PROGRAMS := roundtrip sensord detectd actiond
-TRUSTED_PATH := sensord detectd actiond
+QNX_PROGRAMS := roundtrip sensord detectd actiond supervisor hsctl
+PROCESSES    := sensord detectd actiond supervisor
 
 qnx: $(QNX_PROGRAMS:%=$(QNX_BUILD)/%)
 
@@ -136,13 +142,21 @@ programs:
 $(QNX_BUILD)/roundtrip: src/tools/roundtrip.c | $(QNX_BUILD)
 	$(QNX_CC) $(QNX_CFLAGS) -o $@ $(filter %.c,$^)
 
-# Each trusted-path process: its QNX main loop, the message passing and event log, and the
+# Each of Headstart's processes: its QNX main loop, the message passing and event log, and the
 # trusted path's plain C that the host replay tool runs too.
 QNX_COMMON := src/common/ipc.c src/common/ipc.h src/common/log.c src/common/log.h \
               src/common/protocol.h $(TRUSTED_SRC) $(TRUSTED_HDR)
 
-$(TRUSTED_PATH:%=$(QNX_BUILD)/%): $(QNX_BUILD)/%: src/%/main.c $(QNX_COMMON) | $(QNX_BUILD)
+$(PROCESSES:%=$(QNX_BUILD)/%): $(QNX_BUILD)/%: src/%/main.c $(QNX_COMMON) | $(QNX_BUILD)
 	$(QNX_CC) $(QNX_CFLAGS) -Isrc -Iinclude -o $@ $(filter %.c,$^) -lslog2 -lm
+
+$(QNX_BUILD)/actiond: src/common/latch_store.c src/common/latch_store.h
+
+$(QNX_BUILD)/supervisor: src/supervisor/supervisor_log.c src/supervisor/supervisor_log.h
+
+$(QNX_BUILD)/hsctl: src/tools/hsctl.c src/common/ipc.c src/common/ipc.h src/common/protocol.h \
+                    src/detectd/forecast.h | $(QNX_BUILD)
+	$(QNX_CC) $(QNX_CFLAGS) -Isrc -Iinclude -o $@ $(filter %.c,$^)
 
 $(QNX_BUILD):
 	mkdir -p $@

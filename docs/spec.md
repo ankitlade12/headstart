@@ -152,7 +152,10 @@ Design rules:
 - **Priorities hold.** detectd, actiond and the supervisor receive on fixed-priority channels, and every pulse is sent at an explicit priority, so no client can pull the trusted path down ([ADR-0007](adr/0007-fixed-priority-channels.md)).
 - **Servers reply at once.** detectd and actiond copy the message and reply before doing work, so a client is never held.
 - **Restart on death.** The supervisor restarts a process when death notification reports it gone. There are no heartbeats ([ADR-0006](adr/0006-restart-on-death-latches-in-actiond.md)).
-- **Latches survive a restart.** actiond writes each latch to the latch store before it fires the action, and a restarted actiond re-maps the store, so no action is lost or fired twice. The other processes restart cold: sensord resumes the replay at its wall-clock position, and detectd re-arms after its warm-up while its measured-shaking override works from the first sample. Nothing restarts the supervisor.
+- **Latches survive a restart.** actiond writes each latch to the latch store before it fires the action, and notes in the store once the action's FIRE line is out. A restarted actiond re-maps the store and writes the FIRE line of any action latched but not noted, so no action is lost or fired twice. The other processes restart cold: sensord resumes the replay at its wall-clock position, and detectd re-arms after its warm-up while its measured-shaking override works from the first sample. Nothing restarts the supervisor.
+- **The supervisor runs each replay.** `run_demo` asks it with `hsctl replay <file>` and waits for the replay to end. The supervisor picks the replay's start, the monotonic time its first sample is due, a quarter of a second ahead, and starts sensord with the file and the start. A sensord killed during the replay is started again with both and resumes at its wall-clock position, skipping the samples that fell due while it was down.
+- **A restart never takes its clients down.** When a send fails because the server died, the client waits for the supervisor to start it again and sends to the new one.
+- **A process that cannot start does not spin.** One that dies within a second of being started is started again a second later.
 - **One protocol header.** All message and pulse types live in `src/common/protocol.h`.
 
 The priority numbers are a starting design and can change, as long as the order stays the same.
@@ -314,7 +317,7 @@ t=20.811  actiond  FIRE      action=exits cause=override measured_g=0.085
 
 Each line carries the replay time `t` in seconds from the start of the recording, and the guest's monotonic time in nanoseconds (`mono_ns`, left out above) for latency.
 
-On the target the lines are REPLAY (recording, samples, origin_t), FAULT (sample: a sample with a value that is not finite, skipped before it reaches detectd), END (samples: the rows replayed, fewer than REPLAY's count only if a row broke the replay file's rules), ARMED, then TRIGGER, CONFIRMED and WITHDRAWN (sample), FORECAST (window, median_g, sigma), STRONG (measured_g, sample), FIRE (action, cause, and p or measured_g), RESET, and the supervisor's SPAWN and RESTART (process) for each process it starts or restarts. `src/common/event_log.c` formats every line, `src/common/log.c` adds `mono_ns` and writes it ([ADR-0005](adr/0005-event-log-on-serial-port.md)), and `model/event_log.py` reads them. What each process writes is decided once, in `src/sensord/replay_log.c`, `src/detectd/detector_log.c` and `src/actiond/actions.c`, which write through `log.c` on the target and to standard output on the Mac. On the Mac, `build/host/replay_scan` runs them for any replay file and writes the same lines without `mono_ns`, plus two that training needs: FEATURES (window, sample and the five features) with each FORECAST, and PEAK after END (the largest measured shaking of the recording, and once an Event has started, `event_peak_g`, the largest from its trigger sample on). `scripts/check-replay.sh` replays a recording on the target and checks with `model/target_parity.py` that each process wrote the host replay's lines, in its own order: lines of different processes can interleave, since the processes run at once on two CPUs. `replay_scan --policy` prints the compiled policy as one POLICY line.
+On the target the lines are REPLAY (recording, samples, origin_t, and start_ns, the monotonic time its first sample is due; a sensord restarted during the replay writes it again at its replay time, with the same start), FAULT (sample: a sample with a value that is not finite, skipped before it reaches detectd), END (samples: the rows the replay went through, skipped ones included, fewer than REPLAY's count only if a row broke the replay file's rules), ARMED, then TRIGGER, CONFIRMED and WITHDRAWN (sample), FORECAST (window, median_g, sigma), STRONG (measured_g, sample), FIRE (action, cause, and p or measured_g), RESET, and the supervisor's SPAWN (process) for each process it starts and RESTART (process, down_ms: from the death to the process being back, which for detectd and actiond means their name attached again; sensord is back when its second REPLAY line resumes the replay) for each it restarts. `src/common/event_log.c` formats every line, `src/common/log.c` adds `mono_ns` and writes it ([ADR-0005](adr/0005-event-log-on-serial-port.md)), and `model/event_log.py` reads them. What each process writes is decided once, in `src/sensord/replay_log.c`, `src/detectd/detector_log.c`, `src/actiond/actions.c` and `src/supervisor/supervisor_log.c`, which write through `log.c` on the target and, for the trusted path's three, to standard output on the Mac. On the Mac, `build/host/replay_scan` runs them for any replay file and writes the same lines without `mono_ns`, plus two that training needs: FEATURES (window, sample and the five features) with each FORECAST, and PEAK after END (the largest measured shaking of the recording, and once an Event has started, `event_peak_g`, the largest from its trigger sample on). `scripts/check-replay.sh` replays a recording on the target and checks with `model/target_parity.py` that each process wrote the host replay's lines, in its own order: lines of different processes can interleave, since the processes run at once on two CPUs. `replay_scan --policy` prints the compiled policy as one POLICY line.
 
 Video rule: no third party logos or copyrighted music may appear, so record only this page and the terminal.
 
@@ -330,17 +333,19 @@ headstart/
   Makefile                   host tests and tools, and QNX targets for x86_64 and aarch64le (exist)
   pyproject.toml, uv.lock    Python 3.12 environment for model/ (exists)
   src/
-    common/                  replay_file.c, event_log.c, protocol.h, ipc.c and log.c (exist)
+    common/                  replay_file.c, event_log.c, protocol.h, ipc.c, log.c and
+                             latch_store.c, which actiond writes and statusd reads (exist)
     sensord/                 main.c, which replays a recording on absolute deadlines, and
                              replay_log.c, its event lines (exist)
     detectd/                 detector.c, trigger.c, filter.c, shaking.c, features.c, forecast.c,
                              detector_log.c and the QNX main loop, main.c (exist)
-    actiond/                 policy.c, policy_config.h, actions.c and main.c (exist); latch store
+    actiond/                 policy.c, policy_config.h, actions.c and main.c (exist)
     statusd/                 resource manager at /dev/headstart/status, reset devctl
-    supervisor/              spawn, restart on death
+    supervisor/              main.c: spawn, restart on death, run each replay; supervisor_log.c,
+                             its event lines (exist)
     tools/                   replay_scan.c, the host replay tool, and forecast_model_file.c, the
-                             text model it can load; roundtrip.c, the QNX toolchain check (exist);
-                             hsctl, the reset command
+                             text model it can load; roundtrip.c, the QNX toolchain check; hsctl.c,
+                             the command that asks for a replay (exist), and its reset command
     modeld/                  stretch: the advisor's network under a CPU budget
   include/generated/         forecast_coeffs.h (exists: the trained forecast)
   model/                     fetch_data.py, catalogue.py, common.py, earthquakes.csv,
@@ -348,8 +353,8 @@ headstart/
                              scan_triggers.py, event_log.py, features.py, export_c.py,
                              forecast_model.json, quiet_noise.py, quiet_hours.csv,
                              disturbances.py, noise_test.py, make_dataset.py,
-                             train_forecast.py, evaluate.py, target_parity.py, latency.py
-                             (exist)
+                             train_forecast.py, evaluate.py, target_parity.py, latency.py,
+                             recovery.py (exist)
     tests/                   pytest (exists): replay files, converter, the trigger on the
                              committed recordings, Python and C parity, the exporter, the
                              false trigger test, the dataset, the fit, the evaluation's
@@ -361,7 +366,8 @@ headstart/
   image/                     build-image.sh, the mkqnximage snippets definitions.zz.custom and
                              post_start.custom, and run_demo, which runs on the guest (exist)
   scripts/                   setup-mac.sh, container.sh and container/Dockerfile,
-                             install-sdp.sh, build.sh, boot.sh, check-replay.sh (exist),
+                             install-sdp.sh, build.sh, boot.sh, check-replay.sh,
+                             check-recovery.sh (exist),
                              evidence.sh
   tests/                     host tests (exist): check.h, noise.h, fixtures/tiny.hsr and one
                              test_*.c per C module
@@ -386,6 +392,7 @@ Build and run, as the README will state them:
 | Boot | Mac | `scripts/boot.sh`: QEMU with the console on the terminal and the event log written to `build/qemu/events.log`; `--check` boots headless and checks the boot, and `--run <command>` boots headless and types a command at the guest's shell |
 | Run the demo | Guest console | `run_demo <recording>` |
 | Check a replay on the target | Mac | `scripts/check-replay.sh [recording]`: replays it on the guest, compares the event log with the host replay, and checks the decision latency, slog2 and the servers' priorities; `--fault` replays a test file with a sample that is not finite |
+| Check recovery on the target | Mac | `scripts/check-recovery.sh [process...]`: replays 2018 device 006 once per process, killing it during the replay, and checks that nothing was lost (check 6) |
 | Evidence run | Mac | `scripts/evidence.sh`: boots, replays every recording, saves the event logs to `docs/evidence/` |
 
 Deployment decisions:
@@ -476,10 +483,10 @@ Headstart is done when checks 1 to 6, 8 and 9 pass and their output is saved in 
 |---|---|---|---|
 | 1 | Every recording that reaches the strong level triggers before strong shaking arrives | Evidence run over the M7 earthquakes | All 7 such recordings trigger and confirm before their first strong sample; the detection rate (a confirmed trigger within 2 s of a clear P-wave pick) and the time to detection are reported |
 | 2 | No quiet noise, door slam or footsteps starts an Event, and no disturbance fires an action | Evidence run over at least 10 device-hours of quiet noise and every disturbance | Zero confirmed triggers on quiet noise, door slams and footsteps, and zero actions on every disturbance; the trucks' confirmed triggers (a known limit) and all withdrawn triggers are counted and reported |
-| 3 | Decisions are fast | `mono_ns` in the event log, read by `model/latency.py`: from the sample that fired each action being due to the action's line, with the due time taken early (the REPLAY line's `mono_ns` plus the sample's replay time, less the half millisecond that time is rounded to), so each latency is an upper bound | Under 100 ms from a completed feature window, or a sample above a measured trip level, to the action's line |
+| 3 | Decisions are fast | `mono_ns` in the event log, read by `model/latency.py`: from the sample that fired each action being due to the action's line, with the due time taken early (the REPLAY line's `start_ns` plus the sample's replay time, less the half millisecond that time is rounded to), so each latency is an upper bound | Under 100 ms from a completed feature window, or a sample above a measured trip level, to the action's line |
 | 4 | The forecast range is reported honestly | `model/evaluate.py`, leaving one earthquake out at a time | Coverage of the 80% range reported per earthquake; no pass threshold |
 | 5 | The gas valve never closes on weak shaking | Event log over every replayed recording | No gas line on any recording whose peak shaking stays below the strong level |
-| 6 | Killing any one process except the supervisor during a replay loses nothing | Kill each process in turn during the 2018 device 006 replay | Every action that fires in an uninterrupted replay still fires, none fires twice, and the process is back within 1 s |
+| 6 | Killing any one process except the supervisor during a replay loses nothing | Kill each process in turn during the 2018 device 006 replay: `scripts/check-recovery.sh` replays it three times, killing actiond, detectd or sensord in each after the alarm fires and before strong shaking arrives, and `model/recovery.py` checks each event log against the host replay, and that nothing else restarted | Every action that fires in an uninterrupted replay still fires, none fires twice, and the process is back within 1 s |
 | 7 | The advisor cannot slow the trusted path (stretch) | Replays with modeld running, killed, and starved by a CPU hog at its priority on one CPU | The trusted path's event lines match a replay without modeld |
 | 8 | A fresh checkout builds from the README | Clean clone in a new container | x86_64 binaries and image build, and aarch64le binaries cross-compile |
 | 9 | Host, model and dashboard tests pass | GitHub Actions | Green on the submitted commit |

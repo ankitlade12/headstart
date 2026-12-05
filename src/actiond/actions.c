@@ -17,24 +17,27 @@ static const char *const CAUSE_NAME[] = {
     [CAUSE_OVERRIDE] = "override",
 };
 
-/* The FIRE lines for the actions a policy call newly fired, with the value that fired them. */
-static void log_fired(const latches *l, event_writer *w, double t_s, unsigned fired,
-                      double value) {
+void actions_log_fired(const latches *l, event_writer *w, unsigned actions) {
     for (int a = 0; a < ACTION_COUNT; a++) {
-        if (!(fired & ACTION_BIT(a))) continue;
+        if (!(actions & ACTION_BIT(a)) || l->cause[a] == CAUSE_NONE) continue;
         fire_cause cause = l->cause[a];
-        event_write(w, t_s, PROCESS, "FIRE", "action=%s cause=%s %s=%.3g", ACTION_NAME[a],
-                    CAUSE_NAME[cause], cause == CAUSE_FORECAST ? "p" : "measured_g", value);
+        event_write(w, l->fired_at_s[a], PROCESS, "FIRE", "action=%s cause=%s %s=%.3g",
+                    ACTION_NAME[a], CAUSE_NAME[cause],
+                    cause == CAUSE_FORECAST ? "p" : "measured_g", l->fired_value[a]);
     }
 }
 
-void actions_on_sample(latches *l, const policy_config *cfg, event_writer *w, double t_s,
-                       float measured_g, const forecast *f) {
-    log_fired(l, w, t_s, policy_on_measured_shaking(l, cfg, measured_g, (float)t_s), measured_g);
+unsigned actions_on_sample(latches *l, const policy_config *cfg, event_writer *w, double t_s,
+                           float measured_g, const forecast *f) {
+    unsigned fired = policy_on_measured_shaking(l, cfg, measured_g, (float)t_s);
+    actions_log_fired(l, w, fired);
     if (f) {
         float p = policy_strong_shaking_probability(cfg, f->median_log10_g, f->sigma_log10);
-        log_fired(l, w, t_s, policy_on_forecast(l, cfg, p, (float)t_s), p);
+        unsigned by_forecast = policy_on_forecast(l, cfg, p, (float)t_s);
+        actions_log_fired(l, w, by_forecast);
+        fired |= by_forecast;
     }
+    return fired;
 }
 
 void actions_log_policy(const policy_config *cfg, event_writer *w) {

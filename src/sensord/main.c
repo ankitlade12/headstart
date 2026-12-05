@@ -4,13 +4,18 @@
  * sensor fault: it gets a FAULT line at its time and never reaches detectd, and the replay goes
  * on. A row that breaks the replay file's other rules ends the replay. QNX only.
  *
- * Usage: sensord REPLAY.hsr
+ * Usage: sensord REPLAY.hsr START_NS [--resume]   (the supervisor runs it)
+ *   START_NS  the monotonic time the first sample is due; the supervisor picks it a little ahead
+ *   --resume  sensord was restarted during this replay (ADR-0006): it resumes at its wall-clock
+ *             position, skipping the rows whose time passed while it was down
  * Exits 0 when every row was replayed, 1 otherwise. */
 #include <errno.h>
 #include <math.h>
 #include <pthread.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -23,7 +28,7 @@
 #include "common/replay_file.h"
 #include "sensord/replay_log.h"
 
-#define CONNECT_TIMEOUT_S 5.0 /* how long to wait for detectd to attach its name */
+#define CONNECT_TIMEOUT_S 5.0 /* how long to wait for detectd to attach its name, or come back */
 
 /* A timer on the monotonic clock that pulses this thread when an absolute deadline comes. */
 typedef struct {
@@ -65,11 +70,18 @@ static int wait_until(const deadline_timer *dt, uint64_t deadline_ns) {
     }
 }
 
+static int usage(const char *argv0) {
+    fprintf(stderr, "usage: %s REPLAY.hsr START_NS [--resume]\n", argv0);
+    return 2;
+}
+
 int main(int argc, char **argv) {
-    if (argc != 2) {
-        fprintf(stderr, "usage: %s REPLAY.hsr\n", argv[0]);
-        return 2;
-    }
+    bool resume = argc == 4 && strcmp(argv[3], "--resume") == 0;
+    if (argc != 3 && !resume) return usage(argv[0]);
+    char *end;
+    errno = 0;
+    const uint64_t start_ns = strtoull(argv[2], &end, 10);
+    if (errno != 0 || *end != '\0' || start_ns == 0) return usage(argv[0]);
     const char *path = argv[1];
     if (!log_open("sensord")) return 1;
     FILE *f = fopen(path, "rb");
@@ -94,18 +106,26 @@ int main(int argc, char **argv) {
         fprintf(stderr, "sensord: deadline timer: %s\n", strerror(err));
         return 1;
     }
-    int detectd = ipc_connect(HS_DETECTD_NAME, CONNECT_TIMEOUT_S);
-    if (detectd == -1) return 1;
+    ipc_client detectd;
+    if (!ipc_client_open(&detectd, HS_DETECTD_NAME, CONNECT_TIMEOUT_S)) return 1;
 
-    replay_log_start(log_line, &reader.header);
-    const uint64_t start_ns = clock_gettime_mon_ns();
+    /* On a resume, the rows due before now passed while sensord was down: they are skipped. */
+    const uint64_t resumed_ns = clock_gettime_mon_ns();
+    const double resumed_t = resume && resumed_ns > start_ns ? (resumed_ns - start_ns) / 1e9 : 0.0;
+    replay_log_start(log_line, resumed_t, &reader.header, start_ns);
     hs_sample_msg msg = {.type = HS_MSG_SAMPLE};
-    float t = 0.0f, last_t = 0.0f; /* the row just read; the last row replayed */
+    float t = 0.0f, last_t = 0.0f; /* the row just read; the last row gone through */
     long rows = 0;
     replay_status status;
     while ((status = replay_next(&reader, &t, msg.sample)) == REPLAY_ROW ||
            status == REPLAY_FAULT) {
-        err = wait_until(&timer, start_ns + (uint64_t)llround((double)t * 1e9));
+        const uint64_t due_ns = start_ns + (uint64_t)llround((double)t * 1e9);
+        if (resume && due_ns < resumed_ns) { /* it fell due while sensord was down */
+            last_t = t;
+            rows++;
+            continue;
+        }
+        err = wait_until(&timer, due_ns);
         if (err != EOK) {
             fprintf(stderr, "sensord: deadline timer: %s\n", strerror(err));
             return 1;
@@ -115,10 +135,7 @@ int main(int argc, char **argv) {
         } else {
             msg.index = (uint32_t)rows;
             msg.t_s = t;
-            if (MsgSend(detectd, &msg, sizeof msg, NULL, 0) == -1) {
-                fprintf(stderr, "sensord: MsgSend to detectd: %s\n", strerror(errno));
-                return 1;
-            }
+            if (!ipc_send(&detectd, &msg, sizeof msg, CONNECT_TIMEOUT_S)) return 1;
         }
         last_t = t;
         rows++;

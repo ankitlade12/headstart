@@ -9,9 +9,10 @@ float policy_strong_shaking_probability(const policy_config *cfg, float median_l
     return (float)(0.5 * erfc(z / sqrt(2.0)));
 }
 
-static unsigned latch(latches *l, action a, fire_cause cause, float t_s) {
+static unsigned latch(latches *l, action a, fire_cause cause, float value, float t_s) {
     l->cause[a] = cause;
     l->fired_at_s[a] = t_s;
+    l->fired_value[a] = value;
     return ACTION_BIT(a);
 }
 
@@ -19,7 +20,7 @@ unsigned policy_on_forecast(latches *l, const policy_config *cfg, float probabil
     unsigned fired = 0;
     for (action a = 0; a < ACTION_COUNT; a++)
         if (l->cause[a] == CAUSE_NONE && probability >= cfg->rules[a].probability_threshold)
-            fired |= latch(l, a, CAUSE_FORECAST, t_s);
+            fired |= latch(l, a, CAUSE_FORECAST, probability, t_s);
     return fired;
 }
 
@@ -28,7 +29,7 @@ unsigned policy_on_measured_shaking(latches *l, const policy_config *cfg, float 
     unsigned fired = 0;
     for (action a = 0; a < ACTION_COUNT; a++)
         if (l->cause[a] == CAUSE_NONE && measured_g >= cfg->rules[a].trip_level_g)
-            fired |= latch(l, a, CAUSE_OVERRIDE, t_s);
+            fired |= latch(l, a, CAUSE_OVERRIDE, measured_g, t_s);
     return fired;
 }
 
