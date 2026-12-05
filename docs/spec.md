@@ -371,7 +371,8 @@ headstart/
                              post_start.custom, and run_demo, which runs on the guest (exist)
   scripts/                   setup-mac.sh, container.sh and container/Dockerfile,
                              install-sdp.sh, build.sh, boot.sh, check-replay.sh,
-                             check-recovery.sh, check-status.sh (exist),
+                             check-recovery.sh, check-status.sh, check-clean-build.sh
+                             (exist),
                              evidence.sh
   tests/                     host tests (exist): check.h, noise.h, fixtures/tiny.hsr and one
                              test_*.c per C module
@@ -397,6 +398,7 @@ Build and run, as the README will state them:
 | Run the demo | Guest console | `run_demo <recording>...`: a reset, then a replay, for each recording |
 | Check a replay on the target | Mac | `scripts/check-replay.sh [recording...]`: replays them on the guest in one boot, compares the event log with the host replay, and checks the decision latency, slog2 and the servers' priorities; `--fault` replays a test file with a sample that is not finite |
 | Check recovery on the target | Mac | `scripts/check-recovery.sh [process...]`: replays 2018 device 006 once per process, killing it during the replay, and checks that nothing was lost (check 6) |
+| Check a clean build | Mac | `scripts/check-clean-build.sh`: clones the repo and builds it from the README in a new container (check 8) |
 | Check statusd on the target | Mac | `scripts/check-status.sh`: replays 2018 device 006 with statusd idle (twice), kept busy (twice) and hung through the firings, checks with `model/unchanged.py` that the trusted path's timing stays within 5 ms of the idle runs', checks every status state read, and checks both resets with a replay after each |
 | Evidence run | Mac | `scripts/evidence.sh`: boots, replays every recording, saves the event logs to `docs/evidence/` |
 
@@ -494,7 +496,7 @@ Headstart is done when checks 1 to 6, 8 and 9 pass and their output is saved in 
 | 5 | The gas valve never closes on weak shaking | Event log over every replayed recording | No gas line on any recording whose peak shaking stays below the strong level |
 | 6 | Killing any one process except the supervisor during a replay loses nothing | Kill each process in turn during the 2018 device 006 replay: `scripts/check-recovery.sh` replays it four times, killing actiond, detectd, sensord or statusd in each after the alarm fires and before strong shaking arrives, and `model/recovery.py` checks each event log against the host replay, and that nothing else restarted | Every action that fires in an uninterrupted replay still fires, none fires twice, and the process is back within 1 s |
 | 7 | The advisor cannot slow the trusted path (stretch) | Replays with modeld running, killed, and starved by a CPU hog at its priority on one CPU | The trusted path's event lines match a replay without modeld |
-| 8 | A fresh checkout builds from the README | Clean clone in a new container | x86_64 binaries and image build, and aarch64le binaries cross-compile |
+| 8 | A fresh checkout builds from the README | Clean clone in a new container: `scripts/check-clean-build.sh`, which builds a new image from scratch, follows the README and saves its summary in `docs/evidence/checks/` | x86_64 binaries and image build, and aarch64le binaries cross-compile |
 | 9 | Host, model and dashboard tests pass | GitHub Actions | Green on the submitted commit |
 
 Test layers:

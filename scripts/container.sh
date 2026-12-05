@@ -5,10 +5,13 @@
 #
 # Usage: scripts/container.sh          build the image if needed, then create and start the container
 #        scripts/container.sh run CMD  run CMD in the container with the SDP environment set
+# QNX_IMAGE and QNX_CONTAINER name another image and container, which scripts/check-clean-build.sh
+# uses to build a fresh clone in a new container; QNX_NO_CACHE=1 builds that image from scratch,
+# with a fresh base image.
 set -euo pipefail
 
-IMAGE=headstart-qnx-build
-NAME=qnx-build
+IMAGE="${QNX_IMAGE:-headstart-qnx-build}"
+NAME="${QNX_CONTAINER:-qnx-build}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 USER_NAME="$(id -un)"
@@ -27,7 +30,9 @@ if [[ "${1:-}" == "run" ]]; then
 fi
 
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
-  docker build --platform linux/amd64 -t "$IMAGE" \
+  fresh=()
+  if [[ "${QNX_NO_CACHE:-}" == 1 ]]; then fresh=(--no-cache --pull); fi
+  docker build ${fresh[@]+"${fresh[@]}"} --platform linux/amd64 -t "$IMAGE" \
     --build-arg USER_NAME="$USER_NAME" --build-arg USER_ID="$(id -u)" \
     --build-arg GROUP_ID="$(id -g)" "$HERE/container"
   docker rm -f "$NAME" >/dev/null 2>&1 || true
