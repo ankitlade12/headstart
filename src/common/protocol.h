@@ -6,6 +6,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <devctl.h>
 #include <sys/iomsg.h>
 #include <sys/neutrino.h>
 
@@ -16,6 +17,10 @@
 #define HS_ACTIOND_NAME "headstart_actiond"
 #define HS_SUPERVISOR_NAME "headstart_supervisor"
 
+/* statusd's file: reading it shows the latches; its devctl HS_DCMD_RESET sends the Reset. */
+#define HS_STATUS_PATH "/dev/headstart/status"
+#define HS_DCMD_RESET __DION(_DCMD_MISC, 0x01)
+
 /* Each process's SCHED_FIFO priority (spec: System architecture): the supervisor starts each at
  * its own, and every pulse to one is sent at the receiver's priority (ADR-0007). image/
  * post_start.custom starts the supervisor at HS_SUPERVISOR_PRIORITY. */
@@ -24,6 +29,7 @@ enum {
     HS_ACTIOND_PRIORITY = 50,
     HS_DETECTD_PRIORITY = 45,
     HS_SENSORD_PRIORITY = 40,
+    HS_STATUSD_PRIORITY = 10,
 };
 
 /* The sample rate the trusted path runs at: the legacy OpenEEW devices' 31.25 Hz (spec: Data).
@@ -46,6 +52,7 @@ enum {
     HS_PULSE_CHILD_KILLED, /* a signal killed it */
     HS_PULSE_RETRY,        /* the supervisor's timer: start a child again; the value is which */
     HS_PULSE_RESET,        /* the Reset, to detectd and actiond (src/common/reset.c) */
+    HS_PULSE_READY,        /* a server to the supervisor: it serves now; the value is its pid */
 };
 
 /* One sample, as sensord read it from the replay file: finite, since sensord skips any sample

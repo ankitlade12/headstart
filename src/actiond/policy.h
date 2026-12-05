@@ -30,6 +30,10 @@ typedef struct {
                                         forecast, the measured shaking (g) for the override */
 } latches;
 
+/* The names the event lines and the status file give each action and cause. */
+const char *policy_action_name(action a);
+const char *policy_cause_name(fire_cause c);
+
 /* The strong-shaking probability for a forecast median (log10 g) and spread (log10 units):
  * 1 - Phi((log10 S - median) / sigma), where S is the configured strong level. */
 float policy_strong_shaking_probability(const policy_config *cfg, float median_log10_g,

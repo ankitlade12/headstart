@@ -1,8 +1,9 @@
-/* supervisor: starts the trusted path's servers at their priorities, restarts any process that
- * dies, and runs each replay's sensord (spec: System architecture; ADR-0006). It learns of a death
- * from the kernel, through waitid() in a reaper thread, never from heartbeats. It writes SPAWN for
- * each start and RESTART for each restart, with down_ms: from the death to the process being back,
- * which for a server means its name attached again. A process that dies within a second of being
+/* supervisor: starts the trusted path's servers and statusd at their priorities, restarts any
+ * process that dies, and runs each replay's sensord (spec: System architecture; ADR-0006). It
+ * learns of a death from the kernel, through waitid() in a reaper thread, never from heartbeats.
+ * It writes SPAWN for each start and RESTART for each restart, with down_ms: from the death to the
+ * process being back. A restarted server says when it serves again, with a pulse (ipc_report_ready),
+ * so the supervisor never waits on any of them; sensord is back once started. A process that dies within a second of being
  * started is started again a second later, not at once, so a process that cannot start does not
  * spin. QNX only.
  *
@@ -37,28 +38,28 @@
 
 #define REPLAY_LEAD_NS 250000000u     /* from a replay request to its start: sensord starts first */
 #define QUICK_DEATH_NS 1000000000u    /* a death this soon after a start waits for a retry */
-#define BACK_WITHIN_S 1.0             /* how long to wait for a restarted server's name */
+#define REPLAY_RESET_WAIT_S 1.0       /* how long the Reset before a replay may wait */
 #define DEATHS 8                      /* deaths the reaper can hold for the main loop */
 
 extern char **environ;
 
 typedef struct {
     const char *name;
-    const char *server_name; /* the name it attaches, or NULL for sensord, which attaches none */
+    bool serves;             /* it reports ready when it serves (not sensord, which serves none) */
     int priority;            /* SCHED_FIFO */
     pid_t pid;               /* 0 while it is not running */
     uint64_t started_ns;
-    uint64_t died_ns;        /* its last death, which a restart's down_ms counts from */
+    uint64_t died_ns;        /* when it died, which a restart's down_ms counts from */
+    bool restarting;         /* started again after a death, and not yet reported ready */
     timer_t retry;           /* pulses HS_PULSE_RETRY to start it again */
 } child;
 
-enum { ACTIOND, DETECTD, SENSORD, CHILDREN };
+enum { ACTIOND, DETECTD, STATUSD, SENSORD, CHILDREN };
 
 static child children[CHILDREN] = {
-    [ACTIOND] = {.name = "actiond", .server_name = HS_ACTIOND_NAME,
-                 .priority = HS_ACTIOND_PRIORITY},
-    [DETECTD] = {.name = "detectd", .server_name = HS_DETECTD_NAME,
-                 .priority = HS_DETECTD_PRIORITY},
+    [ACTIOND] = {.name = "actiond", .serves = true, .priority = HS_ACTIOND_PRIORITY},
+    [DETECTD] = {.name = "detectd", .serves = true, .priority = HS_DETECTD_PRIORITY},
+    [STATUSD] = {.name = "statusd", .serves = true, .priority = HS_STATUSD_PRIORITY},
     [SENSORD] = {.name = "sensord", .priority = HS_SENSORD_PRIORITY},
 };
 
@@ -126,28 +127,33 @@ static int launch(child *c) {
     return err;
 }
 
-/* Waits up to BACK_WITHIN_S for a restarted server to attach its name again. */
-static void wait_until_back(const child *c) {
-    if (!c->server_name) return;
-    int coid = ipc_connect(c->server_name, BACK_WITHIN_S);
-    if (coid != -1) name_close(coid);
-}
-
 /* Starts c again a second from now. */
 static void retry_later(child *c) {
     timer_settime(c->retry, 0, &(struct itimerspec){.it_value.tv_sec = 1}, NULL);
 }
 
-/* Starts c again after its death, and writes its RESTART line once it is back. If it cannot be
- * started, it is tried again a second later. */
+/* Its RESTART line: it is back. */
+static void log_back(child *c) {
+    c->restarting = false;
+    supervisor_log_restart(log_line, replay_t_s(), c->name,
+                           (double)(clock_gettime_mon_ns() - c->died_ns) / 1e6);
+}
+
+/* Starts c again after its death. A server's RESTART line waits for its ready pulse; sensord's
+ * is written at once. If it cannot be started, it is tried again a second later. */
 static void restart(child *c) {
+    c->restarting = true;
     if (start(c, true) != EOK) {
         retry_later(c);
         return;
     }
-    wait_until_back(c);
-    supervisor_log_restart(log_line, replay_t_s(), c->name,
-                           (double)(clock_gettime_mon_ns() - c->died_ns) / 1e6);
+    if (!c->serves) log_back(c);
+}
+
+/* A server reports it serves again. */
+static void on_ready(pid_t pid) {
+    for (int i = 0; i < CHILDREN; i++)
+        if (children[i].pid == pid && children[i].restarting) log_back(&children[i]);
 }
 
 /* Waits for each child's death and pulses the supervisor with its pid, after noting the time. */
@@ -210,7 +216,7 @@ static void on_death(pid_t pid, int code) {
         if (children[i].pid == pid) c = &children[i];
     if (!c) return; /* not one of ours */
     c->pid = 0;
-    c->died_ns = died_ns;
+    if (!c->restarting) c->died_ns = died_ns; /* a death while restarting: down since the first */
     if (c == &children[SENSORD] && code != HS_PULSE_CHILD_KILLED) {
         end_replay(code == HS_PULSE_CHILD_EXITED ? 0 : 1);
         return;
@@ -239,7 +245,7 @@ static void on_replay_request(rcvid_t rcvid, const hs_replay_msg *m) {
         MsgError(rcvid, ENAMETOOLONG);
         return;
     }
-    if (m->reset_first && !reset_send(BACK_WITHIN_S)) {
+    if (m->reset_first && !reset_send(REPLAY_RESET_WAIT_S)) {
         MsgError(rcvid, EAGAIN);
         return;
     }
@@ -264,6 +270,7 @@ static void on_pulse(const struct _pulse *p) {
         if (p->value.sival_int >= 0 && p->value.sival_int < CHILDREN)
             on_retry(&children[p->value.sival_int]);
         break;
+    case HS_PULSE_READY: on_ready((pid_t)p->value.sival_int); break;
     case _PULSE_CODE_UNBLOCK: /* hsctl wants to stop waiting, on a signal: the replay goes on */
         if (replay.client != 0 && (rcvid_t)p->value.sival_long == replay.client) {
             MsgError(replay.client, EINTR);
@@ -301,7 +308,7 @@ int main(void) {
         return 1;
     }
     if (!create_retry_timers()) return 1;
-    for (int i = ACTIOND; i <= DETECTD; i++) /* actiond first: detectd connects to it */
+    for (int i = ACTIOND; i <= STATUSD; i++) /* actiond first: detectd and statusd need it */
         if (launch(&children[i]) != EOK) return 1;
     pthread_t reaper;
     int err = pthread_create(&reaper, NULL, reap, NULL); /* at the supervisor's priority */

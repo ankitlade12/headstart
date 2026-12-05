@@ -1,5 +1,6 @@
 /* hsctl: commands to Headstart on the target (spec: Repository layout, tools).
  *   hsctl reset                   the Reset (ADR-0004): clears every latch and re-arms the trigger
+ *   hsctl reset --via-status      the same Reset, sent by statusd: the devctl on its file
  *   hsctl replay [--reset] FILE   asks the supervisor to replay a replay file and waits until the
  *                                 replay ends, so the supervisor can restart a killed sensord
  *                                 where the replay stands (ADR-0006); with --reset, the
@@ -11,6 +12,10 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+
+#include <fcntl.h>
+#include <time.h>
+#include <unistd.h>
 
 #include "common/ipc.h"
 #include "common/protocol.h"
@@ -38,11 +43,35 @@ static int replay(const char *path, bool reset_first) {
     return reply.status;
 }
 
+/* The Reset through statusd's devctl, waiting for statusd if it is restarting. */
+static int reset_via_status(void) {
+    const struct timespec pause = {.tv_nsec = 50 * 1000 * 1000};
+    int fd = -1;
+    for (double waited_s = 0.0; waited_s < RESET_WAIT_S; waited_s += 0.05) {
+        fd = open(HS_STATUS_PATH, O_WRONLY);
+        if (fd != -1 || errno != ENOENT) break;
+        nanosleep(&pause, NULL);
+    }
+    if (fd == -1) {
+        fprintf(stderr, "hsctl: %s: %s\n", HS_STATUS_PATH, strerror(errno));
+        return 3;
+    }
+    int err = devctl(fd, HS_DCMD_RESET, NULL, 0, NULL);
+    close(fd);
+    if (err != EOK) {
+        fprintf(stderr, "hsctl: the reset devctl: %s\n", strerror(err));
+        return 3;
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
-    if (argc == 2 && strcmp(argv[1], "reset") == 0) return reset_send(CONNECT_TIMEOUT_S) ? 0 : 3;
+    if (argc == 2 && strcmp(argv[1], "reset") == 0) return reset_send(RESET_WAIT_S) ? 0 : 3;
+    if (argc == 3 && strcmp(argv[1], "reset") == 0 && strcmp(argv[2], "--via-status") == 0)
+        return reset_via_status();
     if (argc == 3 && strcmp(argv[1], "replay") == 0) return replay(argv[2], false);
     if (argc == 4 && strcmp(argv[1], "replay") == 0 && strcmp(argv[2], "--reset") == 0)
         return replay(argv[3], true);
-    fprintf(stderr, "usage: %s reset | replay [--reset] REPLAY.hsr\n", argv[0]);
+    fprintf(stderr, "usage: %s reset [--via-status] | replay [--reset] REPLAY.hsr\n", argv[0]);
     return 2;
 }

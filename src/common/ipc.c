@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #include <sys/iomsg.h>
 
@@ -72,6 +73,13 @@ bool ipc_send(ipc_client *c, const void *msg, size_t bytes, double timeout_s) {
         c->coid = ipc_connect(c->name, (deadline_ns - now_ns) / 1e9);
         if (c->coid == -1) return false;
     }
+}
+
+void ipc_report_ready(void) {
+    int coid = name_open(HS_SUPERVISOR_NAME, 0);
+    if (coid == -1) return; /* started by hand: no supervisor to tell */
+    MsgSendPulse(coid, HS_SUPERVISOR_PRIORITY, HS_PULSE_READY, (int)getpid());
+    name_close(coid);
 }
 
 rcvid_t ipc_next(int chid, hs_received *rx) {

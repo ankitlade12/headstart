@@ -4,25 +4,12 @@
 
 static const char PROCESS[] = "actiond";
 
-static const char *const ACTION_NAME[ACTION_COUNT] = {
-    [ACTION_ALARM] = "alarm",
-    [ACTION_ELEVATOR] = "elevator",
-    [ACTION_EXITS] = "exits",
-    [ACTION_GAS] = "gas",
-};
-
-static const char *const CAUSE_NAME[] = {
-    [CAUSE_NONE] = "none",
-    [CAUSE_FORECAST] = "forecast",
-    [CAUSE_OVERRIDE] = "override",
-};
-
 void actions_log_fired(const latches *l, event_writer *w, unsigned actions) {
     for (int a = 0; a < ACTION_COUNT; a++) {
         if (!(actions & ACTION_BIT(a)) || l->cause[a] == CAUSE_NONE) continue;
         fire_cause cause = l->cause[a];
         event_write(w, l->fired_at_s[a], PROCESS, "FIRE", "action=%s cause=%s %s=%.3g",
-                    ACTION_NAME[a], CAUSE_NAME[cause],
+                    policy_action_name(a), policy_cause_name(cause),
                     cause == CAUSE_FORECAST ? "p" : "measured_g", l->fired_value[a]);
     }
 }
@@ -47,7 +34,7 @@ void actions_log_policy(const policy_config *cfg, event_writer *w) {
     size_t used = 0;
     for (int a = 0; a < ACTION_COUNT && used < sizeof rules; a++)
         used += (size_t)snprintf(rules + used, sizeof rules - used, " %s=%.3g/%.3g",
-                                 ACTION_NAME[a], cfg->rules[a].probability_threshold,
+                                 policy_action_name(a), cfg->rules[a].probability_threshold,
                                  cfg->rules[a].trip_level_g);
     event_write(w, 0.0, PROCESS, "POLICY", "strong_level_g=%.3g%s", cfg->strong_level_g, rules);
 }

@@ -8,8 +8,8 @@ echo "headstart: booted $(uname -sr)"
 # that dies; run_demo asks it for each replay (spec: System architecture; ADR-0006).
 on -p 60f /system/bin/supervisor &
 if waitfor /dev/name/local/headstart_supervisor 5 && waitfor /dev/name/local/headstart_actiond 5 &&
-   waitfor /dev/name/local/headstart_detectd 5; then
+   waitfor /dev/name/local/headstart_detectd 5 && waitfor /dev/headstart/status 5; then
   echo "headstart: ready"
 else
-  echo "headstart: the trusted path did not start"
+  echo "headstart: Headstart's processes did not start"
 fi

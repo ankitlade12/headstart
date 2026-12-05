@@ -29,6 +29,7 @@ int main(void) {
     store->announced |= unannounced;
     name_attach_t *att = ipc_serve(HS_ACTIOND_NAME);
     if (!att) return 1;
+    ipc_report_ready();
 
     double last_t = 0.0; /* the replay time of the last sample actiond saw since the last Reset */
     for (;;) {
@@ -45,8 +46,10 @@ int main(void) {
             continue;
         }
         last_t = m.t_s;
+        latch_store_begin_change(store);
         store->announced |= actions_on_sample(&store->latched, &cfg, log_line, m.t_s,
                                               m.measured_g,
                                               m.window >= 0 ? &m.window_forecast : NULL);
+        latch_store_end_change(store);
     }
 }

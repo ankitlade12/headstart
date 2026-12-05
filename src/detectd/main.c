@@ -30,6 +30,7 @@ int main(void) {
     if (!att) return 1;
     ipc_client actiond;
     if (!ipc_client_open(&actiond, HS_ACTIOND_NAME, CONNECT_TIMEOUT_S)) return 1;
+    ipc_report_ready();
 
     detector_log lines = {.with_features = false};
     for (;;) {

@@ -41,6 +41,10 @@ bool ipc_client_open(ipc_client *c, const char *name, double timeout_s);
  * the message could not be delivered. */
 bool ipc_send(ipc_client *c, const void *msg, size_t bytes, double timeout_s);
 
+/* Tells the supervisor, if one runs, that this process serves now, so a restart's RESTART line
+ * can say when it was back (src/supervisor). A pulse: it never waits on the supervisor. */
+void ipc_report_ready(void);
+
 /* Waits on chid for the next pulse or whole message of Headstart's own (src/common/protocol.h)
  * and returns its rcvid, 0 for a pulse, with it in rx. A message is not replied to. Everything
  * else is answered here: a disconnect pulse detaches its connection, _IO_CONNECT is accepted, a

@@ -10,7 +10,10 @@
 #        scripts/boot.sh --run CMD   boot headless, type CMD at the guest's shell once the start
 #                                    script has finished, wait for CMD to finish (RUN_TIMEOUT_S,
 #                                    default 1200), and exit with its exit status
-# A headless boot keeps the console's output in build/qemu/console.log.
+# A headless boot keeps the console's output in build/qemu/console.log. QEMU_CPUS sets the guest's
+# CPU count, 1 by default: with one CPU, QNX's priorities alone decide what runs, which is what the
+# trusted path relies on; a second emulated CPU added tens of milliseconds of jitter on a busy Mac
+# (decided on Dec 5, 2026).
 #
 # On Apple silicon the x86_64 guest runs under QEMU's software emulator (TCG), so timings are not
 # hardware numbers (spec: Mac setup, Known issues). While the guest runs, the Mac is kept awake
@@ -35,7 +38,7 @@ mkdir -p "$RUN"
 : > "$EVENTS" # a fresh event log for each boot; the bridge starts again from its top
 if command -v caffeinate >/dev/null; then caffeinate -i -s -w $$ & fi # no sleep until we exit
 
-qemu=(qemu-system-x86_64 -smp 2 -cpu max -m 1G -no-reboot -display none
+qemu=(qemu-system-x86_64 -smp "${QEMU_CPUS:-1}" -cpu max -m 1G -no-reboot -display none
       -drive "file=$IMAGE/disk-qemu.vmdk,if=ide,id=drv0" -kernel "$IMAGE/ifs.bin"
       -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0)
 
@@ -73,7 +76,7 @@ wait_for() {
   return 1
 }
 
-wait_for '^headstart: (ready|the trusted path did not start)$' "$BOOT_TIMEOUT_S" || true
+wait_for "^headstart: (ready|Headstart's processes did not start)\$" "$BOOT_TIMEOUT_S" || true
 sleep 1 # let the last lines reach the files
 
 if [[ "$1" == "--run" ]]; then

@@ -2,6 +2,25 @@
 
 #include <math.h>
 
+const char *policy_action_name(action a) {
+    static const char *const NAME[ACTION_COUNT] = {
+        [ACTION_ALARM] = "alarm",
+        [ACTION_ELEVATOR] = "elevator",
+        [ACTION_EXITS] = "exits",
+        [ACTION_GAS] = "gas",
+    };
+    return NAME[a];
+}
+
+const char *policy_cause_name(fire_cause c) {
+    static const char *const NAME[] = {
+        [CAUSE_NONE] = "none",
+        [CAUSE_FORECAST] = "forecast",
+        [CAUSE_OVERRIDE] = "override",
+    };
+    return NAME[c];
+}
+
 float policy_strong_shaking_probability(const policy_config *cfg, float median_log10_g,
                                         float sigma_log10) {
     /* 1 - Phi(z) = erfc(z / sqrt 2) / 2, in double to match the Python reference. */
