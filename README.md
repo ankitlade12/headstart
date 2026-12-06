@@ -265,28 +265,6 @@ node --test dashboard/tests/headstart.test.mjs     # the dashboard's logic
 | `scripts/check-clean-build.sh` | On the Mac: clones the repo and builds it from these steps in a new container |
 | `scripts/check-codelab.sh` | On the Mac: follows the codelab from an empty folder, in a new container and QEMU |
 
-### The demo video
-
-The video was filmed live on QNX 8.0 by `video/session.py`, which boots the image, types the commands at the guest's console and films the dashboard in headless Chromium. `video/stills.py` photographs the held views, played from that run's event log, and the cards in `video/cards/`; `video/voice.py` reads `video/script.json` aloud with Kokoro-82M (Apache 2.0) and checks each take with Whisper; `video/score.py` writes the music; and `video/mix.py`, `video/render.py` and `video/finish.sh` put it together. `video/qa_words.py` checks every spoken line in the finished video. The video itself is not in the repo.
-
-The tools need Node 22, with `npm ci` in `video/` for Playwright, and their own Python 3.12 environment:
-
-```sh
-uv venv .venv-video --python 3.12 && uv pip install --python .venv-video -r video/requirements.txt
-```
-
-## Layout
-
-- `src/`: the QNX programs (`sensord`, `detectd`, `actiond`, `supervisor`, `statusd`, and the `hsctl` command) and `common/`, the QNX code they share; the decision logic is plain C that the host tests compile too.
-- `tests/`: the host tests, one per C module.
-- `model/`: the data pipeline, the forecast's training and export, the evaluation, and the checks that read event logs.
-- `dashboard/`: the page, its logic, and `bridge.py`, which serves it the event lines.
-- `image/`: the mkqnximage snippets and `run_demo`.
-- `scripts/`: the Mac setup, the build, the boot, and the checks.
-- `video/`: the scripts that make the demo video.
-- `data/`: the replay files, under CC BY-SA 4.0.
-- `docs/`: the spec, the decisions (`adr/`), the research notes, the codelab, the results and the evidence.
-
 ## License
 
 The code is Apache 2.0, see [LICENSE](LICENSE). The recordings in `data/` keep OpenEEW's CC BY-SA 4.0, with their attribution and a note of the changes, in [data/LICENSE](data/LICENSE); they are not covered by Apache 2.0. The fonts are under the SIL Open Font License 1.1: Archivo ([dashboard/fonts/OFL.txt](dashboard/fonts/OFL.txt)) and JetBrains Mono ([video/fonts/JetBrainsMono-OFL.txt](video/fonts/JetBrainsMono-OFL.txt)).

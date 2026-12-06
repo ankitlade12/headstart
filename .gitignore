@@ -30,6 +30,6 @@ PRODUCT.md
 DESIGN.md
 .impeccable/
 
-# The video tools (README.md, The demo video)
+# The demo video's tools (video/)
 node_modules/
 .venv-video/

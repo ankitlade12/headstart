@@ -1,4 +1,4 @@
-"""Checks the finished video's words (README.md, The demo video): Whisper transcribes
+"""Checks the finished video's words (docs/spec.md, Video script): Whisper transcribes
 build/video/headstart.mp4 and, for each line of video/script.json, what it hears while that line
 plays is compared word by word with the script; each word heard counts for the line nearest its
 middle. A line the music covers, or that an edit cuts short, shows up as CHECK, and it exits 1.

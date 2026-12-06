@@ -1,4 +1,4 @@
-"""Writes the video's music (README.md, The demo video): build/video/music.wav, an original score
+"""Writes the video's music (docs/spec.md, Video script): build/video/music.wav, an original score
 synthesized here from nothing but sine waves and noise, so it carries no one else's rights. A
 station clock's soft tick on every second, and a pad in D minor whose chords change every eight
 seconds, which grows with each scene's tension (video/edit.py) and ends on D major.

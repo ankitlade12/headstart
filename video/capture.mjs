@@ -1,4 +1,4 @@
-// Films and photographs pages for the demo video (README.md, The demo video), in headless Chromium.
+// Films and photographs pages for the demo video (docs/spec.md, Video script), in headless Chromium.
 //
 //   node video/capture.mjs film URL DIR     the DevTools screencast of the page at 1920x1080, until
 //                                           SIGTERM or SIGINT: DIR/f#####.jpg, and DIR/times.json

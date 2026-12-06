@@ -1,4 +1,4 @@
-"""Mixes the video's sound (README.md, The demo video): build/video/mix.wav, 48 kHz stereo. Each
+"""Mixes the video's sound (docs/spec.md, Video script): build/video/mix.wav, 48 kHz stereo. Each
 line's take (video/voice.py) at its cue (video/edit.py), the music (video/score.py) lowered about
 9 dB while the voice speaks, and the whole brought to -15 LUFS integrated with true peaks under
 -2 dBTP by ffmpeg's loudnorm, in two passes: YouTube turns a louder video down, but never turns a

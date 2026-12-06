@@ -1,4 +1,4 @@
-"""Photographs the video's stills (README.md, The demo video) into build/video/stills: each held
+"""Photographs the video's stills (docs/spec.md, Video script) into build/video/stills: each held
 view that video/edit.py asks for, and each card in video/cards/cards.html, at twice the frame's
 pixels. Three held views are also the README's pictures of the dashboard, copied to build/release
 for release v0.1.0's assets; video/render.py draws the fourth, the console's.

@@ -1,4 +1,4 @@
-"""Writes the claims the video speaks and shows (README.md, The demo video) to
+"""Writes the claims the video speaks and shows (docs/spec.md, Video script) to
 build/video/claims.json, from the same sources as the README, so the two cannot disagree:
   spoken   the values video/script.json's {names} stand for: the evidence run's recordings, its
            slowest decision in whole ms (rounded up, since the line says "within"), its quiet-noise

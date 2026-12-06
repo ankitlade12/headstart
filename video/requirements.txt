@@ -1,4 +1,4 @@
-# The demo video's Python tools (README.md, The demo video), in their own Python 3.12 environment:
+# The demo video's Python tools (docs/spec.md, Video script), in their own Python 3.12 environment:
 #   uv venv .venv-video --python 3.12 && uv pip install --python .venv-video -r video/requirements.txt
 # These are the versions the video was made with.
 kokoro==0.9.4

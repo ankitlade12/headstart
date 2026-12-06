@@ -1,4 +1,4 @@
-"""The video's edit (README.md, The demo video): every shot and where its picture comes from, and
+"""The video's edit (docs/spec.md, Video script): every shot and where its picture comes from, and
 when each line of the script is spoken. Times are seconds on the video's timeline, at 30 fps,
 1920x1080.
 

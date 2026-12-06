@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Encodes the video (README.md, The demo video): build/video/headstart.mp4 from build/video/frames and
+# Encodes the video (docs/spec.md, Video script): build/video/headstart.mp4 from build/video/frames and
 # build/video/mix.wav, H.264 at 30 fps with AAC sound. Then it reports what was made: the length,
 # size, picture and frame rate, and the sound's integrated loudness and true peak (EBU R128),
 # which should read -15 LUFS and no more than -1.5 dBTP.

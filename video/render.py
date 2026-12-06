@@ -1,4 +1,4 @@
-"""Draws the video's pictures (README.md, The demo video): build/video/frames/f#####.jpg, 30 a
+"""Draws the video's pictures (docs/spec.md, Video script): build/video/frames/f#####.jpg, 30 a
 second, 1920x1080, cut as video/edit.py says from the session's footage (video/session.py), the
 held views and the cards (video/stills.py), with each spoken line as a caption and each shot's
 honesty label in a band one line high. A whole run also draws the README's picture of the

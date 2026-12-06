@@ -1,4 +1,4 @@
-"""Films the demo video's footage live on the QNX target (README.md, The demo video), in one boot.
+"""Films the demo video's footage live on the QNX target (docs/spec.md, Video script), in one boot.
 
 scripts/boot.sh runs with its console on a pseudo-terminal, as in a terminal window; this script
 types each scene's commands into it, as a person would, at moments keyed to the event log:
