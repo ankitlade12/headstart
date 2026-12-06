@@ -66,7 +66,7 @@ Headstart enters the Robotics & Medical category, defined as real time applicati
 | Build and run instructions with QNX version, target and toolchain | README section with exact commands for x86_64, and the aarch64le cross-compile |
 | Text description that points to the QNX evidence | Evidence table in the README, mirrored from this spec |
 | Demo video under three minutes, public on YouTube, running on the target | Screen recording of the QEMU run and the dashboard |
-| No third party trademarks or copyrighted music in the video | Own dashboard and terminal only, no logos, no music |
+| No third party trademarks or copyrighted music in the video | Own dashboard, terminal and cards, no third party logos, original music made for the video |
 | All materials in English | Yes |
 | Codelab URL for the tutorial bonus | Codelab in docs/codelab, published with the repo |
 
@@ -330,7 +330,7 @@ One public GitHub repo named headstart holds the code, the data the demo needs, 
 ```text
 headstart/
   LICENSE                    Apache 2.0 (exists)
-  README.md                  what it is, build and run, evidence table, results (exists, stub)
+  README.md                  what it is, build and run, evidence table, results (exists)
   GLOSSARY.md                domain terms (exists)
   Makefile                   host tests and tools, and QNX targets for x86_64 and aarch64le (exist)
   pyproject.toml, uv.lock    Python 3.12 environment for model/ (exists)
@@ -383,7 +383,15 @@ headstart/
     codelab/                 the tutorial (exists)
     evidence/                the evidence run's event log for each recording, rerun/ for the
                              earthquakes' second run, and checks/, each check's summary (exists)
-  .github/workflows/ci.yml   host, model and dashboard tests on every push (exists)
+  video/                     the demo video's tools (exist): session.py films it live on QNX,
+                             with capture.mjs (Playwright, package.json and package-lock.json);
+                             claims.py, voice.py, score.py, stills.py, mix.py, render.py,
+                             finish.sh and qa_words.py make and check it, from script.json,
+                             edit.py, cards/ and fonts/ (JetBrains Mono, SIL OFL 1.1), in the
+                             Python environment requirements.txt pins; the video itself stays
+                             out of the repo
+  .github/workflows/ci.yml   host, model and dashboard tests on every push, and the README's
+                             evidence section against the logs (exists)
 ```
 
 Build and run, as the README will state them:
@@ -521,19 +529,19 @@ Repo:
 
 - [ ] Public GitHub repo with all source, assets and build files
 - [ ] Apache 2.0 LICENSE at the root, detected in the About section
-- [ ] README: what it is, build and run steps, QNX version, target, toolchain
-- [ ] README: QNX evidence table with file and function names
-- [ ] README: results table and the research demo disclaimer
-- [ ] `data/` LICENSE (CC BY-SA 4.0) with credit to Grillo and OpenEEW and a note of the changes, and a README line saying `data/` is not Apache 2.0
-- [ ] docs/evidence with the event log of every recording in the evidence run
+- [x] README: what it is, build and run steps, QNX version, target, toolchain
+- [x] README: QNX evidence table with file and function names
+- [x] README: results table and the research demo disclaimer
+- [x] `data/` LICENSE (CC BY-SA 4.0) with credit to Grillo and OpenEEW and a note of the changes, and a README line saying `data/` is not Apache 2.0
+- [x] docs/evidence with the event log of every recording in the evidence run
 - [ ] Host and model tests passing in CI
 
 Video:
 
-- [ ] Under three minutes (the script below runs to 2:50)
-- [ ] Shows Headstart running on QNX 8.0 in QEMU
-- [ ] Covers the earthquake replay, the noise replay and one crash recovery
-- [ ] No third party logos, no copyrighted music
+- [x] Under three minutes (the script below runs to 2:50; the video runs 2:46)
+- [x] Shows Headstart running on QNX 8.0 in QEMU
+- [x] Covers the earthquake replay, the noise replay and one crash recovery
+- [x] No third party logos, no copyrighted music
 - [ ] Public on YouTube, link on the submission form
 
 Devpost form:
@@ -547,10 +555,10 @@ Devpost form:
 
 Codelab:
 
-- [ ] Title: build a supervised message passing pipeline on QNX 8.0
-- [ ] Starts from an empty folder and ends with two message passing processes and a supervisor that restarts either one
-- [ ] Every step tested on a clean setup
-- [ ] Written during the submission period
+- [x] Title: build a supervised message passing pipeline on QNX 8.0
+- [x] Starts from an empty folder and ends with two message passing processes and a supervisor that restarts either one
+- [x] Every step tested on a clean setup
+- [x] Written during the submission period
 
 Video script, under three minutes:
 

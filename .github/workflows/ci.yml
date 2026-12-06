@@ -21,6 +21,8 @@ jobs:
         run: make tools
       - name: Model and bridge tests (pytest, locked environment without the stretch group)
         run: uv run --locked pytest
+      - name: The evidence logs pass their checks, and the README says what they found
+        run: python3 -I model/evidence.py --check-readme
 
   dashboard-tests:
     runs-on: ubuntu-latest

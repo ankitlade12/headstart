@@ -1,0 +1,9 @@
+{
+  "name": "headstart-video",
+  "private": true,
+  "description": "Films the dashboard for the demo video (README.md, The demo video)",
+  "type": "module",
+  "devDependencies": {
+    "playwright": "1.65.0"
+  }
+}

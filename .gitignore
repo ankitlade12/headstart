@@ -29,3 +29,7 @@ docs/agents/
 PRODUCT.md
 DESIGN.md
 .impeccable/
+
+# The video tools (README.md, The demo video)
+node_modules/
+.venv-video/

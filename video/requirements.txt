@@ -1,0 +1,14 @@
+# The demo video's Python tools (README.md, The demo video), in their own Python 3.12 environment:
+#   uv venv .venv-video --python 3.12 && uv pip install --python .venv-video -r video/requirements.txt
+# These are the versions the video was made with.
+kokoro==0.9.4
+misaki==0.9.4
+torch==2.15.0
+faster-whisper==1.2.1
+ctranslate2==4.9.2
+av==19.0.2
+numpy==2.5.5
+pillow==13.0.0
+soundfile==0.14.0
+spacy==3.8.18
+en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl

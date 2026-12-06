@@ -1,0 +1,30 @@
+check 6 (killing any one process except the supervisor during a replay loses nothing), 2026-12-06 11:04 CST
+commit 96fcd5e Boot the raw disk: QEMU breaks mkqnximage's VMDK after about 20 boots, with uncommitted changes to the code or its checks
+On the guest: run_demo 2018-02-16-pinotepa-m7.2/006, killing actiond 75 s in
+ok   actiond was back 6.9 ms after its death, nothing else restarted, and alarm, elevator, exits each fired once, as in the uninterrupted replay
+     alarm at t=71.670: 13.9 ms
+     elevator at t=80.796: 6.1 ms
+     exits at t=80.796: 6.3 ms
+ok   every replay kept its pace: each END within 9.8 ms of its due time
+ok   every action fired within 100 ms of its sample's due time (the slowest: alarm, 13.9 ms)
+On the guest: run_demo 2018-02-16-pinotepa-m7.2/006, killing detectd 75 s in
+ok   detectd was back 6.2 ms after its death, nothing else restarted, and alarm, elevator, exits each fired once, as in the uninterrupted replay
+     alarm at t=71.670: 3.6 ms
+     elevator at t=80.796: 13.4 ms
+     exits at t=80.796: 14.0 ms
+ok   every replay kept its pace: each END within 4.3 ms of its due time
+ok   every action fired within 100 ms of its sample's due time (the slowest: exits, 14.0 ms)
+On the guest: run_demo 2018-02-16-pinotepa-m7.2/006, killing sensord 75 s in
+ok   sensord was back 3.4 ms after its death, nothing else restarted, and alarm, elevator, exits each fired once, as in the uninterrupted replay
+     alarm at t=71.670: 10.1 ms
+     elevator at t=80.796: 4.8 ms
+     exits at t=80.796: 5.3 ms
+ok   every replay kept its pace: each END within 2.5 ms of its due time
+ok   every action fired within 100 ms of its sample's due time (the slowest: alarm, 10.1 ms)
+On the guest: run_demo 2018-02-16-pinotepa-m7.2/006, killing statusd 75 s in
+ok   statusd was back 7.2 ms after its death, nothing else restarted, and alarm, elevator, exits each fired once, as in the uninterrupted replay
+     alarm at t=71.670: 5.7 ms
+     elevator at t=80.796: 12.6 ms
+     exits at t=80.796: 13.2 ms
+ok   every replay kept its pace: each END within 9.2 ms of its due time
+ok   every action fired within 100 ms of its sample's due time (the slowest: exits, 13.2 ms)

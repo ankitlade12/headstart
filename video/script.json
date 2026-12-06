@@ -1,0 +1,41 @@
+{
+  "voice": "hm_omega",
+  "lang": "b",
+  "lines": [
+    {"id": "h1", "speed": 0.9, "text": "An earthquake's first wave is fast, and weak."},
+    {"id": "h2", "speed": 0.9, "text": "The strong shaking comes seconds later."},
+    {"id": "h3", "speed": 0.88, "text": "Headstart spends those seconds protecting one building."},
+
+    {"id": "q1", "speed": 0.95, "text": "This is the magnitude 7.4 Oaxaca earthquake of 2020, as an OpenEEW sensor recorded it, replayed at its own pace into QNX 8.0.",
+     "say": "This is the magnitude 7.4 Oaxaca earthquake of 2020, as an OpenEEW sensor recorded it, replayed at its own pace into QNX eight point oh."},
+    {"id": "q2", "speed": 0.95, "text": "The P wave arrives. The trigger fires, and half a second later, the first forecast."},
+    {"id": "q3", "speed": 0.95, "text": "Each forecast predicts how hard the shaking will peak here, and how sure it is."},
+    {"id": "q4", "speed": 0.95, "text": "At fifty-six percent, above both their thresholds, the alarm sounded and the elevator was recalled."},
+    {"id": "q5", "speed": 0.95, "text": "Past seventy percent, the exits unlocked."},
+    {"id": "q6", "speed": 0.95, "text": "Strong shaking arrived six and a half seconds after the alarm. Those are the seconds gained."},
+    {"id": "q7", "speed": 0.95, "text": "The gas valve waits for ninety percent. Here, the measured shaking itself closed it."},
+
+    {"id": "t1", "speed": 0.95, "text": "Next, a passing truck. It is synthetic."},
+    {"id": "t2", "speed": 0.95, "text": "It does confirm a trigger, a known limit. But its forecast stays far below strong shaking, so nothing fires."},
+    {"id": "t3", "speed": 0.88, "text": "In {quiet_hours} hours of real quiet noise, not one trigger was confirmed."},
+
+    {"id": "k1", "speed": 0.95, "text": "Now, the 2018 Pinotepa earthquake. The alarm has fired.",
+     "say": "Now, the 2018 [Pinotepa](/pˌiːnQtˈɛpə/) earthquake. The alarm has fired."},
+    {"id": "k2", "speed": 0.95, "text": "Mid-event, we kill actiond, the process that fires the actions.",
+     "say": "Mid-event, we kill [actiond](/ˈakʃᵊn dˈiː/), the process that fires the actions."},
+    {"id": "k3", "speed": 0.95, "text": "The kernel tells the supervisor at once, and actiond is back {down_ms} milliseconds later.",
+     "say": "The kernel tells the supervisor at once, and [actiond](/ˈakʃᵊn dˈiː/) is back {down_ms} milliseconds later."},
+    {"id": "k4", "speed": 0.95, "text": "Its latches live in shared memory. The alarm does not fire twice, and when strong shaking comes, the exits and the elevator still fire."},
+
+    {"id": "x1", "speed": 1.0, "text": "Why QNX? The trusted path keeps fixed priorities: actiond at fifty, detectd at forty-five, sensord at forty.",
+     "say": "Why QNX? The trusted path keeps fixed priorities: [actiond](/ˈakʃᵊn dˈiː/) at fifty, [detectd](/dɪtˈɛkt dˈiː/) at forty-five, [sensord](/sˈɛnsə dˈiː/) at forty."},
+    {"id": "x2", "speed": 0.95, "text": "Each server's channel keeps its own priority, so no client can drag it down."},
+    {"id": "x3", "speed": 0.95, "text": "Each sample goes from process to process by message passing, with no queue in between."},
+    {"id": "x4", "speed": 0.95, "text": "The dashboard and the status file only read. The trusted path never waits for them."},
+
+    {"id": "r1", "speed": 0.95, "text": "On QNX, all {recordings} recordings logged the same lines as on the host, and every action fired within {slowest_ms} milliseconds of its sample."},
+    {"id": "r2", "speed": 0.95, "text": "Every replay was live on QNX 8.0, in QEMU. The recordings are real; the truck is synthetic.",
+     "say": "Every replay was live on QNX eight point oh, in QEMU. The recordings are real; the truck is synthetic."},
+    {"id": "r3", "speed": 0.9, "text": "Headstart is a research demo, not a certified warning system."}
+  ]
+}
