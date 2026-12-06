@@ -3,11 +3,16 @@
 # container, with the Mac's home folder mounted at the same /home/<user> path, so the SDP in
 # ~/qnx800, the QNX licence in ~/.qnx and this repo are all where the tools expect them.
 #
-# Usage: scripts/container.sh          build the image if needed, then create and start the container
-#        scripts/container.sh run CMD  run CMD in the container with the SDP environment set
-# QNX_IMAGE and QNX_CONTAINER name another image and container, which scripts/check-clean-build.sh
-# uses to build a fresh clone in a new container; QNX_NO_CACHE=1 builds that image from scratch,
-# with a fresh base image.
+# Usage: scripts/container.sh                     build the image if needed, then create and start
+#                                                 the container
+#        scripts/container.sh run [--in DIR] CMD  run CMD in the container with the SDP environment
+#                                                 set, in the repo or in DIR
+#        scripts/container.sh shell [DIR]         an interactive shell in the container, with the
+#                                                 SDP environment set, in DIR or the current folder
+# DIR is a folder on the Mac under the home folder; inside, it is the same path under /home/<user>.
+# run and shell start the container if it is stopped. QNX_IMAGE and QNX_CONTAINER name another
+# image and container, and QNX_NO_CACHE=1 builds that image from scratch, with a fresh base image:
+# scripts/clean-container.sh sets them for the checks that build in a new container.
 set -euo pipefail
 
 IMAGE="${QNX_IMAGE:-headstart-qnx-build}"
@@ -16,17 +21,35 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 USER_NAME="$(id -un)"
 
-case "$REPO" in
-  "$HOME"/*) ;;
-  *) echo "The repo must live under $HOME: the container sees only the home folder." >&2; exit 1 ;;
-esac
+# A Mac folder's path inside the container: the same path under /home/<user>.
+container_path() {
+  local dir
+  dir="$(cd "$1" && pwd)" || exit 2
+  case "$dir" in
+    "$HOME"|"$HOME"/*) echo "/home/$USER_NAME${dir#"$HOME"}" ;;
+    *) echo "$dir is not under $HOME: the container sees only the home folder." >&2; exit 2 ;;
+  esac
+}
+container_path "$REPO" >/dev/null
 
+start_container() {
+  docker start "$NAME" >/dev/null || { echo "No $NAME container: run scripts/container.sh first." >&2; exit 1; }
+}
 if [[ "${1:-}" == "run" ]]; then
   shift
-  # The repo's path inside the container: the same path under /home/<user>.
-  inside="/home/$USER_NAME${REPO#"$HOME"}"
-  exec docker exec -i -w "$inside" "$NAME" bash -c \
+  dir="$REPO"
+  if [[ "${1:-}" == "--in" ]]; then dir="$2"; shift 2; fi
+  workdir="$(container_path "$dir")"
+  start_container
+  exec docker exec -i -w "$workdir" "$NAME" bash -c \
     'source "$HOME/qnx800/qnxsdp-env.sh" >/dev/null && exec "$@"' bash "$@"
+fi
+if [[ "${1:-}" == "shell" ]]; then
+  workdir="$(container_path "${2:-.}")"
+  start_container
+  # Ubuntu's shell settings, not the Mac's ~/.bashrc, which the home folder brings along.
+  exec docker exec -it -w "$workdir" "$NAME" bash -c \
+    'source "$HOME/qnx800/qnxsdp-env.sh" >/dev/null && exec bash --rcfile /etc/bash.bashrc -i'
 fi
 
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then

@@ -102,6 +102,10 @@ At the guest's shell, `run_demo 2018-02-16-pinotepa-m7.2/006` replays that recor
 
 Built with QNX SDP 8.0.0 (the 8.0.0 baseline with the package updates of Dec 4, 2026; the guest kernel reports 8.0.0) and qcc with GCC 12.2.0. The target is QEMU x86_64; `make ARCH=aarch64le` cross-compiles the same programs for aarch64le. On Apple silicon both the container and the x86_64 guest run under emulation, so timings are not hardware numbers.
 
+## Codelab
+
+[Build a supervised message passing pipeline on QNX 8.0](docs/codelab/README.md) starts from an empty folder and ends with a server, a client and a supervisor that restarts either one: the ideas Headstart's trusted path is built on, cut down to fit a tutorial. `scripts/check-codelab.sh` follows it from an empty folder: it types the page's commands into a shell in a new build container, then into QEMU's console, and checks that the console shows what the page says.
+
 ## License and data
 
 The code is Apache 2.0, see [LICENSE](LICENSE).

@@ -371,15 +371,16 @@ headstart/
                              post_start.custom, and run_demo, which runs on the guest (exist)
   scripts/                   setup-mac.sh, container.sh and container/Dockerfile,
                              install-sdp.sh, build.sh, boot.sh, check-replay.sh,
-                             check-recovery.sh, check-status.sh, check-clean-build.sh
-                             (exist),
+                             check-recovery.sh, check-status.sh, check-clean-build.sh,
+                             check-codelab.sh, and clean-container.sh, which both those
+                             checks source (exist),
                              evidence.sh
   tests/                     host tests (exist): check.h, noise.h, fixtures/tiny.hsr and one
                              test_*.c per C module
   docs/
     spec.md, adr/, research/ this spec, the decisions, the research notes (exist)
     results.md               the evaluation's results, written by model/evaluate.py (exists)
-    codelab/                 the tutorial
+    codelab/                 the tutorial (exists)
     evidence/                event logs from the evidence run
   .github/workflows/ci.yml   host, model and dashboard tests on every push (exists)
 ```
@@ -399,6 +400,7 @@ Build and run, as the README will state them:
 | Check a replay on the target | Mac | `scripts/check-replay.sh [recording...]`: replays them on the guest in one boot, compares the event log with the host replay, and checks the decision latency, slog2 and the servers' priorities; `--fault` replays a test file with a sample that is not finite |
 | Check recovery on the target | Mac | `scripts/check-recovery.sh [process...]`: replays 2018 device 006 once per process, killing it during the replay, and checks that nothing was lost (check 6) |
 | Check a clean build | Mac | `scripts/check-clean-build.sh`: clones the repo and builds it from the README in a new container (check 8) |
+| Check the codelab | Mac | `scripts/check-codelab.sh`: follows `docs/codelab` from an empty folder, typing its commands into `scripts/container.sh shell` in a new container and into QEMU's console, checks the console lines the page shows, and saves its summary in `docs/evidence/checks/` |
 | Check statusd on the target | Mac | `scripts/check-status.sh`: replays 2018 device 006 with statusd idle (twice), kept busy (twice) and hung through the firings, checks with `model/unchanged.py` that the trusted path's timing stays within 5 ms of the idle runs', checks every status state read, and checks both resets with a replay after each |
 | Evidence run | Mac | `scripts/evidence.sh`: boots, replays every recording, saves the event logs to `docs/evidence/` |
 
@@ -425,7 +427,7 @@ Install, in this order:
 1. **License.** Create a myQNX account and get the free noncommercial QNX 8.0 license at [qnx.com/getqnx](https://www.qnx.com/getqnx). Confirm it shows in the QNX License Manager.
 2. **Docker Desktop.** Install it and confirm the Hello World example runs.
 3. **QEMU.** `brew install qemu`.
-4. **Build container.** Run `scripts/container.sh`. It builds an Ubuntu 24.04 image from `scripts/container/Dockerfile` and starts a container named `qnx-build` with the Mac's home folder mounted at the same `/home/<you>` path, so the tools find the SDP, the licence in `~/.qnx` and the repo. The image follows QNX's [docker-mac](https://gitlab.com/qnx/projects/docker-mac) scripts, whose Ubuntu 20.04 image SDP 8.0 no longer supports and which no longer builds (its Python 3.11 package source dropped 20.04; checked Dec 1, 2026). `scripts/container.sh run <command>` runs a command in it with the SDP environment set.
+4. **Build container.** Run `scripts/container.sh`. It builds an Ubuntu 24.04 image from `scripts/container/Dockerfile` and starts a container named `qnx-build` with the Mac's home folder mounted at the same `/home/<you>` path, so the tools find the SDP, the licence in `~/.qnx` and the repo. The image follows QNX's [docker-mac](https://gitlab.com/qnx/projects/docker-mac) scripts, whose Ubuntu 20.04 image SDP 8.0 no longer supports and which no longer builds (its Python 3.11 package source dropped 20.04; checked Dec 1, 2026). `scripts/container.sh run <command>` runs a command in it with the SDP environment set, in the repo or, with `run --in <folder>`, in another folder under the home folder, and `scripts/container.sh shell [folder]` opens an interactive shell there; both start the container if it is stopped.
 5. **QNX Software Center for Linux.** From myQNX, download QNX Software Center for Linux Hosts (`qnx-setup-*-linux.run`) to a folder under your home. myQNX no longer offers a macOS version.
 6. **The SDP.** Run `scripts/install-sdp.sh <installer>` in a terminal. In the container, it unpacks Software Center without running it, fetches the licence deployed to your myQNX account, activates it, and installs QNX SDP 8.0 with its Linux host tools into `~/qnx800` (3.6 GB; about an hour under emulation). It asks for your myQNX email and password, which go only to QNX's installer.
 7. **Check.** `scripts/build.sh`, then `scripts/boot.sh --check`: QNX boots and two processes exchange a message.
