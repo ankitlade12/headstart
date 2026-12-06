@@ -33,4 +33,4 @@ mkdir -p "$WORK/local/snippets"
 cp "$REPO/image/"*.custom "$WORK/local/snippets/"
 cd "$WORK"
 mkqnximage --type=qemu --arch="$ARCH" --noprompt --ssh-ident=none --hostname=headstart --build
-ls -l output/ifs.bin output/disk-qemu.vmdk
+ls -l output/ifs.bin output/disk-qemu

@@ -30,7 +30,7 @@ CONSOLE="$RUN/console.log"
 BOOT_TIMEOUT_S=300
 RUN_TIMEOUT_S="${RUN_TIMEOUT_S:-1200}"
 
-[[ -f "$IMAGE/ifs.bin" && -f "$IMAGE/disk-qemu.vmdk" ]] || {
+[[ -f "$IMAGE/ifs.bin" && -f "$IMAGE/disk-qemu" ]] || {
   echo "No image in $IMAGE: run scripts/build.sh first." >&2
   exit 1
 }
@@ -38,8 +38,12 @@ mkdir -p "$RUN"
 : > "$EVENTS" # a fresh event log for each boot; the bridge starts again from its top
 if command -v caffeinate >/dev/null; then caffeinate -i -s -w $$ & fi # no sleep until we exit
 
+# The disk is the flat file disk-qemu, booted raw. mkqnximage's disk-qemu.vmdk only describes it,
+# without a CID line, so each boot that writes to the disk makes QEMU add a line to that 512-byte
+# description, until, after about 20 boots, the line naming the file no longer fits and QEMU
+# refuses the disk (spec: Known issues).
 qemu=(qemu-system-x86_64 -smp "${QEMU_CPUS:-1}" -cpu max -m 1G -no-reboot -display none
-      -drive "file=$IMAGE/disk-qemu.vmdk,if=ide,id=drv0" -kernel "$IMAGE/ifs.bin"
+      -drive "file=$IMAGE/disk-qemu,format=raw,if=ide,id=drv0" -kernel "$IMAGE/ifs.bin"
       -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0)
 
 case "${1:-}" in

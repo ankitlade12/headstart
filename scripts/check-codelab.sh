@@ -189,7 +189,7 @@ check "$([[ -d "$DIR" ]]; echo $?)" "  and it is there, on the Mac too"
 cp "$FROM_PAGE"/files/* "$DIR"/
 step 300 "steps 5 and 6 build the programs and the image" "$(< "$FROM_PAGE/build.sh")"
 built=0
-for file in counter ticker keeper image/output/ifs.bin image/output/disk-qemu.vmdk; do
+for file in counter ticker keeper image/output/ifs.bin image/output/disk-qemu; do
   [[ -s "$DIR/$file" ]] || built=1
 done
 check "$built" "  and the programs and the image are there"

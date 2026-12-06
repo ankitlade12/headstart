@@ -267,7 +267,7 @@ for program in counter ticker keeper; do
 done > image/local/snippets/system_files.custom
 echo 'on -p 30f /system/bin/keeper &' > image/local/snippets/post_start.custom
 (cd image && mkqnximage --type=qemu --arch=x86_64 --ssh-ident=none --noprompt --build)
-ls -l image/output/ifs.bin image/output/disk-qemu.vmdk
+ls -l image/output/ifs.bin image/output/disk-qemu
 ```
 
 mkqnximage may say that it could not determine the build machine's IP address. The image needs no network: you use its console.
@@ -278,8 +278,10 @@ Boot the image in QEMU, with the console on your terminal (on a Mac, from the fo
 
 ```sh
 qemu-system-x86_64 -smp 1 -cpu max -m 1G -no-reboot -display none -serial mon:stdio \
-  -drive file=image/output/disk-qemu.vmdk,if=ide -kernel image/output/ifs.bin
+  -drive file=image/output/disk-qemu,format=raw,if=ide -kernel image/output/ifs.bin
 ```
+
+The disk is the file `disk-qemu`, booted raw. mkqnximage also writes `disk-qemu.vmdk`, a description of that file which QEMU rewrites in each boot that writes to the disk, and after about 20 boots QEMU can no longer read it.
 
 At the end of the boot the keeper starts both programs, and the ticker prints a count each second:
 
