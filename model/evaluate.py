@@ -265,12 +265,6 @@ def results_text(results, rules, scores, quiet, synthetic):
     return full, readme
 
 
-def replace_between_markers(text, block):
-    head, rest = text.split(BEGIN, 1)
-    _, tail = rest.split(END, 1)
-    return f"{head}{BEGIN}\n{block}\n{END}{tail}"
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--raw", default="data/raw")
@@ -284,7 +278,7 @@ def main():
     full, readme = results_text(results, policy(), scores, quiet, synthetic)
     common.write_atomically(RESULTS, full)
     with open(README) as f:
-        common.write_atomically(README, replace_between_markers(f.read(), readme))
+        common.write_atomically(README, common.replace_between(f.read(), BEGIN, END, readme))
     print(full)
 
 

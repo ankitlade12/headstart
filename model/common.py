@@ -56,3 +56,11 @@ def write_atomically(path, data):
         with open(tmp, "w", newline="") as f:
             f.write(data)
     os.replace(tmp, path)
+
+
+def replace_between(text, begin, end, block):
+    """text with what lies between its begin and end markers replaced by block, on lines of its
+    own: how the README's generated sections are rewritten."""
+    head, rest = text.split(begin, 1)
+    _, tail = rest.split(end, 1)
+    return f"{head}{begin}\n{block}\n{end}{tail}"

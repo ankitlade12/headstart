@@ -1,0 +1,10 @@
+t=0.000     supervisor SPAWN      process=actiond mono_ns=20384129303
+t=0.000     supervisor SPAWN      process=detectd mono_ns=20390544436
+t=0.000     supervisor SPAWN      process=statusd mono_ns=20399532626
+t=0.000     actiond  RESET      mono_ns=22249515612
+t=0.000     supervisor SPAWN      process=sensord mono_ns=22252879303
+t=0.000     sensord  REPLAY     recording=synthetic/door-slam-40gal samples=3760 start_ns=22499255404 mono_ns=22257309848
+t=9.962     detectd  ARMED      mono_ns=32472599079
+t=60.047    detectd  TRIGGER    sample=1881 mono_ns=82549567654
+t=60.397    detectd  WITHDRAWN  sample=1892 mono_ns=82899803843
+t=119.996   sensord  END        samples=3760 mono_ns=142505782626

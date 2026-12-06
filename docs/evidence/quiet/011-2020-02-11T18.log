@@ -1,0 +1,8 @@
+t=0.000     supervisor SPAWN      process=actiond mono_ns=20623957071
+t=0.000     supervisor SPAWN      process=detectd mono_ns=20630850661
+t=0.000     supervisor SPAWN      process=statusd mono_ns=20640196750
+t=0.000     actiond  RESET      mono_ns=22107166731
+t=0.000     supervisor SPAWN      process=sensord mono_ns=22110521045
+t=0.000     sensord  REPLAY     recording=quiet/011-2020-02-11T18 samples=111745 start_ns=22356852795 mono_ns=22115387050
+t=10.042    detectd  ARMED      mono_ns=32401071462
+t=3599.973  sensord  END        samples=111745 mono_ns=3622340670375

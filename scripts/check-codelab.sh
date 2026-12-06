@@ -172,7 +172,8 @@ step() { # seconds, description, commands: types them, then checks that the last
 start_session "$TEST/shell.log" "$REPO/scripts/container.sh" shell "$START"
 inside="/home/$(id -un)${START#"$HOME"}"
 type_line pwd
-expect 60 "\`scripts/container.sh shell\` opens in the start folder, at $inside" has "^$inside\$"
+# The summary is published, so it names the folder from the repo, not the home folder's path.
+expect 60 "\`scripts/container.sh shell\` opens in the start folder, ${START#"$REPO"/}" has "^$inside\$"
 while IFS= read -r line; do
   case "$line" in
     qcc*) step 30 "What you need: \`$line\` runs in the container" "$line"

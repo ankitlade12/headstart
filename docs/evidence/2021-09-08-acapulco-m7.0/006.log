@@ -1,0 +1,8 @@
+t=0.000     supervisor SPAWN      process=actiond mono_ns=20383728372
+t=0.000     supervisor SPAWN      process=detectd mono_ns=20389306835
+t=0.000     supervisor SPAWN      process=statusd mono_ns=20396961958
+t=0.000     actiond  RESET      mono_ns=22471341298
+t=0.000     supervisor SPAWN      process=sensord mono_ns=22474506830
+t=0.000     sensord  REPLAY     recording=2021-09-08-acapulco-m7.0/006 samples=2489 origin_t=59.991 start_ns=22721020041 mono_ns=22480242418
+t=9.964     detectd  ARMED      mono_ns=32694100698
+t=79.440    sensord  END        samples=2489 mono_ns=102174157254

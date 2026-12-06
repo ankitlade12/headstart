@@ -1,4 +1,5 @@
 """The evaluation's measures (spec: Metrics): range coverage, action outcomes, seconds gained."""
+import common
 import evaluate
 
 
@@ -48,5 +49,5 @@ def test_the_policy_comes_from_the_compiled_settings():
 
 def test_only_the_text_between_the_results_markers_changes():
     text = f"# Title\nbefore\n{evaluate.BEGIN}\nold\n{evaluate.END}\nafter\n"
-    assert evaluate.replace_between_markers(text, "new") == (
+    assert common.replace_between(text, evaluate.BEGIN, evaluate.END, "new") == (
         f"# Title\nbefore\n{evaluate.BEGIN}\nnew\n{evaluate.END}\nafter\n")

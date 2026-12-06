@@ -1,0 +1,8 @@
+t=0.000     supervisor SPAWN      process=actiond mono_ns=20512214000
+t=0.000     supervisor SPAWN      process=detectd mono_ns=20520710000
+t=0.000     supervisor SPAWN      process=statusd mono_ns=20531773000
+t=0.000     actiond  RESET      mono_ns=22305759000
+t=0.000     supervisor SPAWN      process=sensord mono_ns=22308478000
+t=0.000     sensord  REPLAY     recording=2018-02-16-pinotepa-m7.2/018 samples=9018 origin_t=59.973 start_ns=22555503000 mono_ns=22313591000
+t=10.349    detectd  ARMED      mono_ns=32908386000
+t=299.940   sensord  END        samples=9018 mono_ns=322503899000

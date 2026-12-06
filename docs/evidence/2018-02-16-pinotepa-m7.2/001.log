@@ -1,0 +1,14 @@
+t=0.000     supervisor SPAWN      process=actiond mono_ns=22982561232
+t=0.000     supervisor SPAWN      process=detectd mono_ns=23027763671
+t=0.000     supervisor SPAWN      process=statusd mono_ns=23082706188
+t=0.000     actiond  RESET      mono_ns=24322237329
+t=0.000     supervisor SPAWN      process=sensord mono_ns=24331079676
+t=0.000     sensord  REPLAY     recording=2018-02-16-pinotepa-m7.2/001 samples=9017 origin_t=59.971 start_ns=24571534540 mono_ns=24345657303
+t=10.390    detectd  ARMED      mono_ns=34962919124
+t=112.176   detectd  TRIGGER    sample=3371 mono_ns=136753062081
+t=112.688   detectd  CONFIRMED  sample=3387 mono_ns=137262749175
+t=112.688   detectd  FORECAST   window=0.5 median_g=0.0540765 sigma=0.373899 mono_ns=137265478356
+t=113.209   detectd  FORECAST   window=1 median_g=0.0343257 sigma=0.349531 mono_ns=137782504249
+t=114.273   detectd  FORECAST   window=2 median_g=0.0488242 sigma=0.319944 mono_ns=138847803659
+t=115.265   detectd  FORECAST   window=3 median_g=0.0387847 sigma=0.296402 mono_ns=139838738378
+t=299.967   sensord  END        samples=9017 mono_ns=324541295611

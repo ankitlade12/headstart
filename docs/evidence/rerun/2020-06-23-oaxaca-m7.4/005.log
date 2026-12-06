@@ -1,0 +1,19 @@
+t=0.000     supervisor SPAWN      process=actiond mono_ns=20447511720
+t=0.000     supervisor SPAWN      process=detectd mono_ns=20455736785
+t=0.000     supervisor SPAWN      process=statusd mono_ns=20466410382
+t=0.000     actiond  RESET      mono_ns=22148743083
+t=0.000     supervisor SPAWN      process=sensord mono_ns=22151830231
+t=0.000     sensord  REPLAY     recording=2020-06-23-oaxaca-m7.4/005 samples=3262 origin_t=59.977 start_ns=22398466249 mono_ns=22157213002
+t=9.966     detectd  ARMED      mono_ns=32368229005
+t=81.676    detectd  TRIGGER    sample=2557 mono_ns=104079251694
+t=82.186    detectd  CONFIRMED  sample=2573 mono_ns=104586790201
+t=82.186    detectd  FORECAST   window=0.5 median_g=0.00797072 sigma=0.373899 mono_ns=104587714646
+t=82.666    detectd  FORECAST   window=1 median_g=0.00814621 sigma=0.349531 mono_ns=105070284134
+t=83.689    detectd  FORECAST   window=2 median_g=0.0169301 sigma=0.319944 mono_ns=106091874241
+t=84.678    detectd  FORECAST   window=3 median_g=0.0216688 sigma=0.296402 mono_ns=107078481336
+t=100.968   detectd  STRONG     measured_g=0.0853797 sample=3161 mono_ns=123371537480
+t=100.968   actiond  FIRE       action=alarm cause=override measured_g=0.0854 mono_ns=123372451931
+t=100.968   actiond  FIRE       action=elevator cause=override measured_g=0.0854 mono_ns=123372743756
+t=100.968   actiond  FIRE       action=exits cause=override measured_g=0.0854 mono_ns=123372891667
+t=102.629   actiond  FIRE       action=gas cause=override measured_g=0.154 mono_ns=125030348293
+t=104.163   sensord  END        samples=3262 mono_ns=126563148705

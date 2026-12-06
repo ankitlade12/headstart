@@ -1,0 +1,19 @@
+t=0.000     supervisor SPAWN      process=actiond mono_ns=20342122486
+t=0.000     supervisor SPAWN      process=detectd mono_ns=20349079356
+t=0.000     supervisor SPAWN      process=statusd mono_ns=20358612028
+t=0.000     actiond  RESET      mono_ns=22214915441
+t=0.000     supervisor SPAWN      process=sensord mono_ns=22217796458
+t=0.000     sensord  REPLAY     recording=2021-09-08-acapulco-m7.0/011 samples=9288 origin_t=59.972 start_ns=22464662264 mono_ns=22222661863
+t=10.690    detectd  ARMED      mono_ns=33161846292
+t=62.192    detectd  TRIGGER    sample=1909 mono_ns=84664472130
+t=62.704    detectd  CONFIRMED  sample=1925 mono_ns=85177648354
+t=62.704    detectd  FORECAST   window=0.5 median_g=0.0528676 sigma=0.373899 mono_ns=85178629040
+t=63.280    detectd  FORECAST   window=1 median_g=0.0745075 sigma=0.349531 mono_ns=85746834784
+t=63.280    actiond  FIRE       action=alarm cause=forecast p=0.435 mono_ns=85747246072
+t=64.314    detectd  FORECAST   window=2 median_g=0.177541 sigma=0.319944 mono_ns=86790220154
+t=64.314    actiond  FIRE       action=elevator cause=forecast p=0.841 mono_ns=86790523366
+t=64.314    actiond  FIRE       action=exits cause=forecast p=0.841 mono_ns=86790721505
+t=64.474    detectd  STRONG     measured_g=0.118591 sample=1977 mono_ns=86940346242
+t=64.794    actiond  FIRE       action=gas cause=override measured_g=0.192 mono_ns=87261643150
+t=65.306    detectd  FORECAST   window=3 median_g=0.373684 sigma=0.296402 mono_ns=87771808266
+t=299.955   sensord  END        samples=9288 mono_ns=322423975783

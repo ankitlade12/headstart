@@ -1,0 +1,14 @@
+t=0.000     supervisor SPAWN      process=actiond mono_ns=20603517895
+t=0.000     supervisor SPAWN      process=detectd mono_ns=20610542109
+t=0.000     supervisor SPAWN      process=statusd mono_ns=20619625559
+t=0.000     actiond  RESET      mono_ns=22360081730
+t=0.000     supervisor SPAWN      process=sensord mono_ns=22362870403
+t=0.000     sensord  REPLAY     recording=2021-09-08-acapulco-m7.0/033 samples=4803 origin_t=59.979 start_ns=22609826577 mono_ns=22367746328
+t=10.002    detectd  ARMED      mono_ns=32612742721
+t=98.444    detectd  TRIGGER    sample=3071 mono_ns=121056886990
+t=98.957    detectd  CONFIRMED  sample=3087 mono_ns=121571490722
+t=98.957    detectd  FORECAST   window=0.5 median_g=0.00584159 sigma=0.373899 mono_ns=121572439291
+t=99.437    detectd  FORECAST   window=1 median_g=0.00580067 sigma=0.349531 mono_ns=122049203321
+t=100.463   detectd  FORECAST   window=2 median_g=0.0123403 sigma=0.319944 mono_ns=123080352950
+t=101.457   detectd  FORECAST   window=3 median_g=0.0119648 sigma=0.296402 mono_ns=124078073524
+t=153.932   sensord  END        samples=4803 mono_ns=176544750434

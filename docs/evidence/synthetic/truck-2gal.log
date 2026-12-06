@@ -1,0 +1,14 @@
+t=0.000     supervisor SPAWN      process=actiond mono_ns=20358171171
+t=0.000     supervisor SPAWN      process=detectd mono_ns=20363909910
+t=0.000     supervisor SPAWN      process=statusd mono_ns=20371843844
+t=0.000     actiond  RESET      mono_ns=22411903904
+t=0.000     supervisor SPAWN      process=sensord mono_ns=22414878879
+t=0.000     sensord  REPLAY     recording=synthetic/truck-2gal samples=3721 start_ns=22661634635 mono_ns=22419186186
+t=10.042    detectd  ARMED      mono_ns=32714822823
+t=62.084    detectd  TRIGGER    sample=1927 mono_ns=84749757758
+t=62.596    detectd  CONFIRMED  sample=1943 mono_ns=85264670671
+t=62.596    detectd  FORECAST   window=0.5 median_g=0.00555871 sigma=0.373899 mono_ns=85268197197
+t=63.086    detectd  FORECAST   window=1 median_g=0.00703288 sigma=0.349531 mono_ns=85751047047
+t=64.113    detectd  FORECAST   window=2 median_g=0.006922 sigma=0.319944 mono_ns=86781719720
+t=65.105    detectd  FORECAST   window=3 median_g=0.00727561 sigma=0.296402 mono_ns=87771057057
+t=119.999   sensord  END        samples=3721 mono_ns=142662526527

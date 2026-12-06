@@ -35,15 +35,7 @@ for file in "${REPLAY_FILES[@]}"; do
   [[ -f "$file" ]] || { echo "No replay file $file: run scripts/build.sh first." >&2; exit 2; }
 done
 # The guest gets as long as the replays last, from their last rows' times, and some slack.
-replay_seconds() {
-  python3 -I - "$1" <<'EOF_PY'
-import struct, sys
-with open(sys.argv[1], "rb") as f:
-    count = struct.unpack_from("<I", f.read(104), 12)[0]
-    f.seek(104 + 16 * (count - 1))
-    print(int(struct.unpack("<f", f.read(4))[0]) + 1)
-EOF_PY
-}
+source "$REPO/scripts/replay-file.sh"
 run_timeout_s=120
 for file in "${REPLAY_FILES[@]}"; do
   run_timeout_s=$((run_timeout_s + $(replay_seconds "$file") + 30))

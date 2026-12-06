@@ -1,0 +1,8 @@
+t=0.000     supervisor SPAWN      process=actiond mono_ns=20316446877
+t=0.000     supervisor SPAWN      process=detectd mono_ns=20322595640
+t=0.000     supervisor SPAWN      process=statusd mono_ns=20330931809
+t=0.000     actiond  RESET      mono_ns=22295546671
+t=0.000     supervisor SPAWN      process=sensord mono_ns=22298884342
+t=0.000     sensord  REPLAY     recording=2020-06-23-oaxaca-m7.4/009 samples=2807 origin_t=59.989 start_ns=22545257353 mono_ns=22304502522
+t=9.971     detectd  ARMED      mono_ns=32520469972
+t=89.677    sensord  END        samples=2807 mono_ns=112225507826

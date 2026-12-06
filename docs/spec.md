@@ -358,11 +358,11 @@ headstart/
                              forecast_model.json, quiet_noise.py, quiet_hours.csv,
                              disturbances.py, noise_test.py, make_dataset.py,
                              train_forecast.py, evaluate.py, target_parity.py, latency.py,
-                             recovery.py, unchanged.py, status_states.py (exist)
+                             recovery.py, unchanged.py, status_states.py, evidence.py (exist)
     tests/                   pytest (exists): replay files, converter, the trigger on the
                              committed recordings, Python and C parity, the exporter, the
                              false trigger test, the dataset, the fit, the evaluation's
-                             measures, actiond's lines in the host replay
+                             measures, actiond's lines in the host replay, the evidence checks
   data/                      LICENSE (CC BY-SA 4.0) and replay/: the M7 replay files, quiet/
                              and synthetic/ (exist); raw downloads and cache/ stay untracked
   dashboard/                 index.html, headstart.mjs (its logic), bridge.py, fonts/ (Archivo,
@@ -372,16 +372,17 @@ headstart/
   scripts/                   setup-mac.sh, container.sh and container/Dockerfile,
                              install-sdp.sh, build.sh, boot.sh, check-replay.sh,
                              check-recovery.sh, check-status.sh, check-clean-build.sh,
-                             check-codelab.sh, and clean-container.sh, which both those
-                             checks source (exist),
-                             evidence.sh
+                             check-codelab.sh and evidence.sh; clean-container.sh, which
+                             check-clean-build.sh and check-codelab.sh source, and
+                             replay-file.sh, which check-replay.sh and evidence.sh source (exist)
   tests/                     host tests (exist): check.h, noise.h, fixtures/tiny.hsr and one
                              test_*.c per C module
   docs/
     spec.md, adr/, research/ this spec, the decisions, the research notes (exist)
     results.md               the evaluation's results, written by model/evaluate.py (exists)
     codelab/                 the tutorial (exists)
-    evidence/                event logs from the evidence run
+    evidence/                the evidence run's event log for each recording, rerun/ for the
+                             earthquakes' second run, and checks/, each check's summary (exists)
   .github/workflows/ci.yml   host, model and dashboard tests on every push (exists)
 ```
 
@@ -398,11 +399,11 @@ Build and run, as the README will state them:
 | Boot | Mac | `scripts/boot.sh`: QEMU with the console on the terminal and the event log written to `build/qemu/events.log`; `--check` boots headless and checks the boot, and `--run <command>` boots headless and types a command at the guest's shell |
 | Run the demo | Guest console | `run_demo <recording>...`: a reset, then a replay, for each recording |
 | Check a replay on the target | Mac | `scripts/check-replay.sh [recording...]`: replays them on the guest in one boot, compares the event log with the host replay, and checks the decision latency, slog2 and the servers' priorities; `--fault` replays a test file with a sample that is not finite |
-| Check recovery on the target | Mac | `scripts/check-recovery.sh [process...]`: replays 2018 device 006 once per process, killing it during the replay, and checks that nothing was lost (check 6) |
+| Check recovery on the target | Mac | `scripts/check-recovery.sh [process...]`: replays 2018 device 006 once per process, killing it during the replay, checks that nothing was lost (check 6), and saves its summary in `docs/evidence/checks/` |
 | Check a clean build | Mac | `scripts/check-clean-build.sh`: clones the repo and builds it from the README in a new container (check 8) |
 | Check the codelab | Mac | `scripts/check-codelab.sh`: follows `docs/codelab` from an empty folder, typing its commands into `scripts/container.sh shell` in a new container and into QEMU's console, checks the console lines the page shows, and saves its summary in `docs/evidence/checks/` |
 | Check statusd on the target | Mac | `scripts/check-status.sh`: replays 2018 device 006 with statusd idle (twice), kept busy (twice) and hung through the firings, checks with `model/unchanged.py` that the trusted path's timing stays within 5 ms of the idle runs', checks every status state read, and checks both resets with a replay after each |
-| Evidence run | Mac | `scripts/evidence.sh`: boots, replays every recording, saves the event logs to `docs/evidence/` |
+| Evidence run | Mac | `scripts/evidence.sh [recording...]`: replays each recording in its own boot, saves its event log to `docs/evidence/`, then checks with `model/evidence.py` that every recording has a log and that checks 1, 2, 3 and 5 pass, and saves the summary in `docs/evidence/checks/`; `--rerun` replays the earthquakes again into `docs/evidence/rerun/`, which the checks compare with the first run, and `--check` only checks. `python3 -I model/evidence.py --readme` writes the results into the README |
 
 Deployment decisions:
 

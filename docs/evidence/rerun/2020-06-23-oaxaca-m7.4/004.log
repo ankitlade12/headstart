@@ -1,0 +1,14 @@
+t=0.000     supervisor SPAWN      process=actiond mono_ns=20337795220
+t=0.000     supervisor SPAWN      process=detectd mono_ns=20344295570
+t=0.000     supervisor SPAWN      process=statusd mono_ns=20352733727
+t=0.000     actiond  RESET      mono_ns=22190025997
+t=0.000     supervisor SPAWN      process=sensord mono_ns=22192876712
+t=0.000     sensord  REPLAY     recording=2020-06-23-oaxaca-m7.4/004 samples=9396 origin_t=59.978 start_ns=22439771023 mono_ns=22197964204
+t=9.961     detectd  ARMED      mono_ns=32405111489
+t=95.591    detectd  TRIGGER    sample=2994 mono_ns=118035166483
+t=96.101    detectd  CONFIRMED  sample=3010 mono_ns=118542668733
+t=96.101    detectd  FORECAST   window=0.5 median_g=0.0118466 sigma=0.373899 mono_ns=118543609639
+t=96.581    detectd  FORECAST   window=1 median_g=0.013081 sigma=0.349531 mono_ns=119023415658
+t=97.603    detectd  FORECAST   window=2 median_g=0.0109171 sigma=0.319944 mono_ns=120044022598
+t=98.592    detectd  FORECAST   window=3 median_g=0.011971 sigma=0.296402 mono_ns=121033655634
+t=299.955   sensord  END        samples=9396 mono_ns=322400974903
