@@ -1,0 +1,8 @@
+checks 1, 2, 3 and 5 and the rerun, from the logs in docs/evidence, 2026-12-06 12:51 CST
+commit 8eaafdb Ticket 18: the README, and the demo video's tools
+ok   The same lines as the host replay: 62 of 62 recordings: every trusted-path line matches the host replay tool's
+ok   Check 1: confirmed before strong shaking: 7 of 7 recordings that reach the strong level confirmed a trigger before strong shaking: Pinotepa 2018, 1 of 1, 11.7 s before it; Oaxaca 2020, 4 of 4, 6.5 to 18.8 s before it; Acapulco 2021, 2 of 2, 1.8 to 2.3 s before it
+ok   Check 2: quiet noise and disturbances: no trigger confirmed in 15 recordings of quiet noise (10.7 armed device-hours) or 4 door slams and footsteps, 4 triggers withdrawn, and no action fired on any of them or on the trucks; the trucks confirmed 3 of their 3 triggers, a known limit
+ok   Check 3: decision time: 26 actions fired a median 6.0 ms after their sample was due, the slowest 12.6 ms, and every replay ended within 13.6 ms of its due time
+ok   Check 5: no gas valve on weak shaking: the gas valve closed on 5 recordings, none of the 55 whose peak stays below the strong level
+ok   Repeatable: 40 of 40 earthquake recordings, replayed twice, log the same lines apart from their timestamps

@@ -1,0 +1,10 @@
+check 8 (a fresh clone builds from the README in a new container), 2026-12-06 12:54 CST
+commit 8eaafdb Ticket 18: the README, and the demo video's tools
+ok   the compiler and linker printed no warnings (0)
+ok   all 7 QNX programs built for x86_64
+ok   all 7 QNX programs built for aarch64le
+ok   the x86_64 image built
+ok   QNX 8.0 booted
+ok   a message round trip
+ok   a second one, same server
+ok   the start script finished, with the trusted path's servers up

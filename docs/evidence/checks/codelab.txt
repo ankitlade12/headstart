@@ -1,0 +1,35 @@
+the codelab (docs/codelab/README.md) followed in a new container and QEMU, 2026-12-06 12:54 CST
+commit 8eaafdb Ticket 18: the README, and the demo video's tools
+ok   `scripts/container.sh shell` opens in the start folder, build/codelab-check/start
+ok   What you need: `qcc -V 2>&1 | head -2` runs in the container, status 0
+ok     and lists gcc_ntox86_64
+ok   What you need: `qemu-system-x86_64 --version` on the Mac prints QEMU's version
+ok   step 1 makes the folder, status 0
+ok     and it is there, on the Mac too
+ok   steps 5 and 6 build the programs and the image, status 0
+ok     and the programs and the image are there
+ok   QEMU boots the image, and the ticker counts
+ok   the page's line: keeper: started /system/bin/counter, pid 266258
+ok   the page's line: counter: pid 266258 serving
+ok   the page's line: keeper: started /system/bin/ticker, pid 266259
+ok   the page's line: ticker: pid 266259, count 1
+ok   the page's line: ticker: pid 266259, count 2
+ok   the counter the keeper started (303125) serves
+ok   the ticker the keeper started (303126) counts from 1
+ok   the page's line: keeper: /system/bin/counter died; started it again, pid 352274
+ok   the page's line: counter: pid 352274 serving
+ok   the page's line: ticker: lost the counter (Bad file descriptor), finding it again
+ok   the page's line: ticker: pid 266259, count 1
+ok   the keeper starts a new counter (352274, was 303125)
+ok     and it serves
+ok   the ticker's next MsgSend() fails with EBADF or ESRCH
+ok     then it finds the new counter, and the count starts again from 1
+ok   the page's line: keeper: /system/bin/ticker died; started it again, pid 299027
+ok   the page's line: ticker: pid 299027, count 4
+ok   the keeper starts a new ticker (364565, was 303126)
+ok     and its count goes on from the old ticker's last, 2
+ok     from the same counter
+ok   `pidin -p keeper -F "%N %p"`: priority 30, FIFO
+ok   `pidin -p counter -F "%N %p"`: priority 20, FIFO
+ok   `pidin -p ticker -F "%N %p"`: priority 15, FIFO
+ok   Ctrl-A, then X quits QEMU
