@@ -8,7 +8,7 @@
 
 An earthquake early warning controller for one building, on QNX 8.0. It catches an earthquake's first, weaker wave on the building's own sensor, forecasts how hard the shaking will get, and spends the seconds before strong shaking arrives: it sounds the alarm, recalls the elevator, unlocks the exits and closes the gas valve, each at its own probability threshold.
 
-**Codelab:** [Build a supervised message passing pipeline on QNX 8.0](docs/codelab/README.md) · **Evidence:** [an event log for every recording, from QNX](docs/evidence) · **Spec:** [docs/spec.md](docs/spec.md)
+**Demo video:** [Headstart on QNX 8.0, in 2:46](https://youtu.be/NFDVnY7HFzQ) · **Codelab:** [Build a supervised message passing pipeline on QNX 8.0](docs/codelab/README.md) · **Evidence:** [an event log for every recording, from QNX](docs/evidence) · **Spec:** [docs/spec.md](docs/spec.md)
 
 > **Research demo.** Headstart is not a certified warning system and must not be relied on to protect people.
 

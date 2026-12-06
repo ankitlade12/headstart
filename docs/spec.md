@@ -527,14 +527,14 @@ Everything Devpost asks for, plus what the bonus prizes need.
 
 Repo:
 
-- [ ] Public GitHub repo with all source, assets and build files
-- [ ] Apache 2.0 LICENSE at the root, detected in the About section
+- [x] Public GitHub repo with all source, assets and build files
+- [x] Apache 2.0 LICENSE at the root, detected in the About section
 - [x] README: what it is, build and run steps, QNX version, target, toolchain
 - [x] README: QNX evidence table with file and function names
 - [x] README: results table and the research demo disclaimer
 - [x] `data/` LICENSE (CC BY-SA 4.0) with credit to Grillo and OpenEEW and a note of the changes, and a README line saying `data/` is not Apache 2.0
 - [x] docs/evidence with the event log of every recording in the evidence run
-- [ ] Host and model tests passing in CI
+- [x] Host and model tests passing in CI
 
 Video:
 
